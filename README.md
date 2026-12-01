@@ -6,6 +6,5 @@ by lap, and watch the timing tower, charts, race feed, win probabilities and
 undercut estimate update from the same data. A second view lists every World
 Champion from 2011 to 2026 and links back to the replay.
 
-# TEAM
-. Munawwar Ahmed 
-. Mohamed Ishaq
+### TEAM
+Munawwar Ahmed & Mohamed Ishaq
