@@ -18,9 +18,11 @@ import math
 import re
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 from PIL import Image
+from sklearn.tree import DecisionTreeClassifier
 
 ROOT = Path(__file__).resolve().parent
 YEAR = 2011
@@ -218,6 +220,7 @@ def verify_champions_layouts_portraits(index: dict) -> None:
     """Independent checks for the three new offline assets in index.json."""
     races_all = read_csv("races.csv")
     drivers_all = read_csv("drivers.csv")
+    constructors_all = read_csv("constructors.csv")
     years = sorted(int(y) for y in races_all.year.unique())
     champions = index.get("champions", [])
     by_year = {int(c["year"]): c for c in champions}
@@ -349,6 +352,7 @@ def main():
     pits = pits[pits.raceId.isin(valid)].copy()
     races = races[races.raceId.isin(valid)].copy()
     model = json.loads((ROOT / "data/model.json").read_text(encoding="utf-8"))
+    rf_model = json.loads((ROOT / "data/rf_model.json").read_text(encoding="utf-8"))
     page = json.loads((ROOT / "page_debug.json").read_text(encoding="utf-8"))
     index = json.loads((ROOT / "data/index.json").read_text(encoding="utf-8"))
 
@@ -471,6 +475,125 @@ def main():
         print(f"  {name:9s} log-loss {row['logloss']:.6f}  Brier {row['brier']:.6f}  accuracy {row['accuracy'] * 100:.4f}%")
     assert m["model"]["logloss"] < m["position"]["logloss"]
     print("PASS: full model beats the position-only baseline on held-out log-loss")
+
+    rf_metrics = rf_model["metrics"]
+    rf_values = [rf_metrics[name] for name in ("logloss", "brier", "accuracy")]
+    assert all(math.isfinite(value) for value in rf_values), "random forest metrics must be finite"
+    assert rf_metrics["logloss"] > 0 and rf_metrics["brier"] >= 0
+    assert 0 <= rf_metrics["accuracy"] <= 1
+    assert rf_model["train"] == model["train"] and rf_model["test"] == model["test"]
+    assert rf_metrics["logloss"] < m["position"]["logloss"]
+    print(
+        "  random forest "
+        f"log-loss {rf_metrics['logloss']:.6f}  Brier {rf_metrics['brier']:.6f}  "
+        f"accuracy {rf_metrics['accuracy'] * 100:.4f}%"
+    )
+    print(
+        "  RF vs logit "
+        f"log-loss {rf_metrics['deltaVsConditionalLogit']['logloss']:+.6f}  "
+        f"Brier {rf_metrics['deltaVsConditionalLogit']['brier']:+.6f}  "
+        f"accuracy {rf_metrics['deltaVsConditionalLogit']['accuracy']:+.6f}"
+    )
+    print("PASS: random forest output exists and has finite, sane held-out metrics")
+    print("PASS: random forest beats the position-only baseline on held-out log-loss")
+
+    # ---- RF race-level predictions -------------------------------------------
+    rf_pred_path = ROOT / "data/rf_predictions.json"
+    assert rf_pred_path.exists(), "data/rf_predictions.json missing; run build_data.py"
+    rf_pred = json.loads(rf_pred_path.read_text(encoding="utf-8"))
+    assert isinstance(rf_pred["predictions"], list), "rf_predictions.json must have a predictions array"
+    assert len(rf_pred["predictions"]) == rf_pred["total"] == rf_model["test"]["races"], "prediction race count mismatch"
+    correct = sum(1 for p in rf_pred["predictions"] if p["correct"])
+    assert correct == rf_pred["correct"], "correct count mismatch"
+    assert abs(rf_pred["accuracy"] - correct / rf_pred["total"]) < 1e-6, "accuracy mismatch"
+    assert rf_pred["metrics"] == rf_model["metrics"], "rf_predictions metrics mismatch with rf_model.json"
+    for p in rf_pred["predictions"]:
+        assert p["year"] >= 2023, f"non-test year in rf_predictions: {p['year']}"
+        total_prob = sum(d["probability"] for d in p["drivers"])
+        assert abs(total_prob - 1.0) < 0.01, f"probabilities do not sum to 1 for race {p['raceId']}: {total_prob}"
+        assert p["predictedWinner"] == p["drivers"][0]["code"], f"predicted winner mismatch for race {p['raceId']}"
+        assert p["drivers"] == sorted(p["drivers"], key=lambda d: d["rank"]), f"driver ranking out of order for race {p['raceId']}"
+        probs_desc = [d["probability"] for d in p["drivers"]]
+        assert probs_desc == sorted(probs_desc, reverse=True), f"probabilities not sorted descending for race {p['raceId']}"
+    print(
+        f"  RF race-level predictions: {rf_pred['total']} races, "
+        f"{rf_pred['correct']} correct ({rf_pred['accuracy']*100:.1f}%)"
+    )
+    print("PASS: RF race-level predictions are consistent")
+
+    rf_demo_path = ROOT / "data/rf_demo.json"
+    assert rf_demo_path.exists(), "data/rf_demo.json missing; run build_data.py"
+    rf_demo = json.loads(rf_demo_path.read_text(encoding="utf-8"))
+    assert len(rf_demo["trees"]) == 300, f"rf_demo.json must export all 300 trees, got {len(rf_demo['trees'])}"
+    rf_joblib_path = ROOT / "data/rf_model.joblib"
+    assert rf_joblib_path.exists(), "data/rf_model.joblib missing; run build_data.py"
+    rf_clf = joblib.load(rf_joblib_path)
+    assert len(rf_clf.estimators_) == 300, "rf_model.joblib must have 300 estimators"
+    assert "binary" in rf_metrics, "rf_model.json missing binary classification metrics"
+    for k in ("accuracy", "precision", "recall", "f1"):
+        assert 0.0 <= rf_metrics["binary"][k] <= 1.0, f"invalid binary metric {k}"
+    assert rf_pred.get("evaluationLap") == 30, "rf_predictions.json must use fixed Lap 30 snapshot"
+    # Cross-check exported Tree #156 and 300-tree forest average against joblib model on 2025 Abu Dhabi GP Lap 30
+    s2025 = json.loads((ROOT / "data/s2025.json").read_text(encoding="utf-8"))
+    ad2025 = next(r for r in s2025["races"] if "Abu Dhabi" in r["name"])
+    _, max_lap_ad, drvs_ad, idx_ad, ms_ad, pos_ad, inout_ad, pits_ad = race_arrays(lap_times, pits, ad2025["id"])
+    neutral_ad = neutral_laps(ms_ad, inout_ad, max_lap_ad)
+    pace_ad = pace_series(ms_ad, inout_ad, neutral_ad, max_lap_ad)
+    cum_ad = np.nancumsum(ms_ad, axis=1)
+    run_ad = [d for d in drvs_ad if np.isfinite(ms_ad[idx_ad[d], 29])]
+    lead_ad = min(run_ad, key=lambda d: pos_ad[idx_ad[d], 29])
+    stops_ad = {d: sum(1 for p in pits_ad[d] if p < 30) for d in drvs_ad}
+    med_ad = median_js([float(stops_ad[d]) for d in run_ad])
+    ver_id = 830
+    gap_ver = max(0.0, (cum_ad[idx_ad[ver_id], 29] - cum_ad[idx_ad[lead_ad], 29]) / 1000.0)
+    pdiff_ver = 0.0 if not np.isfinite(pace_ad[idx_ad[ver_id], 29]) or not np.isfinite(pace_ad[idx_ad[lead_ad], 29]) else float(np.clip((pace_ad[idx_ad[ver_id], 29] - pace_ad[idx_ad[lead_ad], 29]) / 1000.0, -3, 5))
+    ll_ad = max_lap_ad - 30
+    f_ver = np.array([math.log(float(pos_ad[idx_ad[ver_id], 29])), math.log(float(pos_ad[idx_ad[ver_id], 29])) * ll_ad / max_lap_ad, min(gap_ver, 300.0) / math.sqrt(ll_ad + 1), pdiff_ver * math.sqrt(ll_ad + 1) / 10.0, float(np.clip(stops_ad[ver_id] - med_ad, -2, 2))])
+    z_ver = (f_ver - np.asarray(rf_demo["scaler"]["mean"])) / np.asarray(rf_demo["scaler"]["std"])
+    t156 = rf_demo["trees"][155]
+    nid = 0
+    while t156["f"][nid] >= 0:
+        nid = t156["l"][nid] if z_ver[t156["f"][nid]] <= t156["z"][nid] else t156["r"][nid]
+    p_export_156 = t156["p"][nid]
+    p_joblib_156 = float(rf_clf.estimators_[155].predict_proba(z_ver.reshape(1, -1))[0, 1])
+    assert abs(p_export_156 - p_joblib_156) < 1e-3, f"Tree #156 mismatch: {p_export_156} vs {p_joblib_156}"
+    print(f"  RF demo: {len(rf_demo['trees'])} real trees, joblib verified; 2025 Abu Dhabi L30 VER Tree #156={p_export_156:.4f} vs joblib={p_joblib_156:.4f}")
+    print("PASS: RF joblib model, all 300 trees, binary metrics, and fixed-lap predictions are valid")
+
+    # ---- Standalone Decision Tree checks ------------------------------------
+    dt_demo_path = ROOT / "data/dt_demo.json"
+    assert dt_demo_path.exists(), "data/dt_demo.json missing; run build_data.py"
+    dt_demo = json.loads(dt_demo_path.read_text(encoding="utf-8"))
+    assert dt_demo["nEstimators"] == 1, f"dt_demo.json must have nEstimators=1, got {dt_demo['nEstimators']}"
+    assert len(dt_demo["trees"]) == 1, f"dt_demo.json must export exactly 1 tree, got {len(dt_demo['trees'])}"
+    dt_tree_export = dt_demo["trees"][0]
+    assert len(dt_tree_export["f"]) > 0, "dt_demo.json tree has 0 nodes"
+    dt_joblib_path = ROOT / "data/dt_model.joblib"
+    assert dt_joblib_path.exists(), "data/dt_model.joblib missing; run build_data.py"
+    dt_clf = joblib.load(dt_joblib_path)
+    assert isinstance(dt_clf, DecisionTreeClassifier), "dt_model.joblib is not a DecisionTreeClassifier"
+    assert dt_clf.max_depth == 6 and dt_clf.min_samples_leaf == 10, f"unexpected DT hyperparameters: {dt_clf.max_depth}, {dt_clf.min_samples_leaf}"
+    dt_model_json_path = ROOT / "data/dt_model.json"
+    assert dt_model_json_path.exists(), "data/dt_model.json missing"
+    dt_model_data = json.loads(dt_model_json_path.read_text(encoding="utf-8"))
+    assert dt_model_data.get("test", {}).get("years") == "2023-2026" and dt_model_data.get("test", {}).get("races") == 91
+    dt_metrics = dt_model_data.get("metrics", {})
+    assert "binary" in dt_metrics, "dt_model.json missing binary classification metrics"
+    for k in ("accuracy", "precision", "recall", "f1"):
+        assert 0.0 <= dt_metrics["binary"][k] <= 1.0, f"invalid DT binary metric {k}"
+    # Cross-check: exported DT tree vs joblib on 2025 Abu Dhabi GP Lap 30, VER
+    z_ver_dt = (f_ver - np.asarray(dt_demo["scaler"]["mean"])) / np.asarray(dt_demo["scaler"]["std"])
+    nid_dt = 0
+    while dt_tree_export["f"][nid_dt] >= 0:
+        nid_dt = dt_tree_export["l"][nid_dt] if z_ver_dt[dt_tree_export["f"][nid_dt]] <= dt_tree_export["z"][nid_dt] else dt_tree_export["r"][nid_dt]
+    p_export_dt = dt_tree_export["p"][nid_dt]
+    dt_pos_class_idx = int(np.flatnonzero(dt_clf.classes_ == 1)[0])
+    p_joblib_dt = float(dt_clf.predict_proba(z_ver_dt.reshape(1, -1))[0, dt_pos_class_idx])
+    assert abs(p_export_dt - p_joblib_dt) < 1e-3, f"DT tree mismatch: {p_export_dt} vs {p_joblib_dt}"
+    print(f"  DT demo: 1 standalone tree ({len(dt_tree_export['f'])} nodes), joblib verified; 2025 Abu Dhabi L30 VER DT={p_export_dt:.4f} vs joblib={p_joblib_dt:.4f}")
+    # Verify DT is NOT the same as RF Tree #156
+    assert abs(p_export_dt - p_export_156) > 1e-6 or dt_tree_export["f"] != t156["f"], "DT tree appears identical to RF Tree #156 — must be a separate model"
+    print("PASS: DT standalone model, joblib, binary metrics, and tree export are valid")
 
     verify_champions_layouts_portraits(index)
 

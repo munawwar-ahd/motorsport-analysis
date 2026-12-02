@@ -1,0 +1,106 @@
+{
+ "algorithm": "random forest (sklearn RandomForestClassifier)",
+ "modelFile": "rf_model.joblib",
+ "features": [
+  "ln(position)",
+  "ln(position) * laps_left/total",
+  "min(gap_to_leader,300)/sqrt(laps_left+1)",
+  "clip(pace_vs_leader,-3,5) * sqrt(laps_left+1)/10",
+  "clip(stops_made - field_median, -2, 2)"
+ ],
+ "hyperparameters": {
+  "n_estimators": 300,
+  "max_depth": 10,
+  "min_samples_leaf": 3,
+  "random_state": 20261116
+ },
+ "train": {
+  "years": "2011-2022",
+  "races": 239,
+  "groups": 14358,
+  "rows": 269294
+ },
+ "test": {
+  "years": "2023-2026",
+  "races": 91,
+  "groups": 5484,
+  "rows": 102141
+ },
+ "metrics": {
+  "logloss": 0.733088936,
+  "brier": 0.346895611,
+  "accuracy": 0.766958425,
+  "binary": {
+   "accuracy": 0.974819123,
+   "precision": 0.762721039,
+   "recall": 0.770787746,
+   "f1": 0.766733176,
+   "positiveRate": 0.053690487,
+   "predictedPositives": 5542,
+   "actualPositives": 5484,
+   "totalRows": 102141
+  },
+  "conditionalLogit": {
+   "logloss": 0.691856789,
+   "brier": 0.323722167,
+   "accuracy": 0.786105033
+  },
+  "deltaVsConditionalLogit": {
+   "logloss": 0.041232147,
+   "brier": 0.023173444,
+   "accuracy": -0.019146608
+  }
+ },
+ "calibration": [
+  {
+   "p": 0.006718,
+   "obs": 0.005511,
+   "n": 92358
+  },
+  {
+   "p": 0.137784,
+   "obs": 0.119714,
+   "n": 3074
+  },
+  {
+   "p": 0.234512,
+   "obs": 0.299709,
+   "n": 1031
+  },
+  {
+   "p": 0.33892,
+   "obs": 0.478947,
+   "n": 190
+  },
+  {
+   "p": 0.460475,
+   "obs": 0.384211,
+   "n": 190
+  },
+  {
+   "p": 0.556586,
+   "obs": 0.512409,
+   "n": 685
+  },
+  {
+   "p": 0.649997,
+   "obs": 0.625445,
+   "n": 1124
+  },
+  {
+   "p": 0.751933,
+   "obs": 0.778702,
+   "n": 1202
+  },
+  {
+   "p": 0.844478,
+   "obs": 0.908964,
+   "n": 1428
+  },
+  {
+   "p": 0.960123,
+   "obs": 0.984866,
+   "n": 859
+  }
+ ]
+}

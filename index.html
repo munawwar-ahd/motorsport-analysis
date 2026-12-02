@@ -12,7 +12,7 @@
     --sans:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   }
   [data-theme="light"]{
-    --bg:#fff; --panel:#eee; --hair:#ccc; --sec:#777; --tert:#444; --fg:#000;
+    --bg:#fff; --panel:#eee; --hair:#ccc; --sec:#555; --tert:#333; --fg:#000;
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);max-width:100%;overflow-x:hidden}
@@ -97,7 +97,7 @@
   .tower .gap{color:var(--fg)}
   .tower .dim{color:var(--sec)}
   .tower .tyre{color:var(--tert)}
-  .tower col.c-p{width:24px}.tower col.c-code{width:56px}.tower col.c-gap{width:54px}.tower col.c-int{width:44px}.tower col.c-last{width:58px}.tower col.c-tyre{width:34px}.tower col.c-win{width:44px}
+  .tower col.c-p{width:24px}.tower col.c-code{width:54px}.tower col.c-gap{width:54px}.tower col.c-int{width:50px}.tower col.c-last{width:56px}.tower col.c-tyre{width:32px}.tower col.c-win{width:44px}
   .tower-foot{padding:7px 10px;font-size:9px;line-height:1.5;color:var(--sec);border-top:1px solid var(--hair)}
   .tower-foot b{font-weight:500;color:var(--tert)}
 
@@ -164,11 +164,11 @@
   .model-table{width:100%;border-collapse:collapse;table-layout:fixed}
   .model-table th{font-family:var(--mono);font-size:7px;font-weight:400;letter-spacing:.05em;color:var(--sec);text-transform:uppercase;text-align:right;padding:0 3px 4px;border-bottom:1px solid var(--hair);white-space:nowrap}
   .model-table th:first-child{text-align:left}
-  .model-table td{font-family:var(--mono);font-size:9px;text-align:right;padding:4px 3px;border-bottom:1px solid var(--bg);white-space:nowrap}
-  .model-table td:first-child{text-align:left;color:var(--tert)}
+  .model-table td{font-family:var(--mono);font-size:9px;text-align:right;padding:4px 3px;border-bottom:1px solid var(--bg);white-space:nowrap;vertical-align:top}
+  .model-table td:first-child{text-align:left;color:var(--tert);white-space:normal}
   .model-table tr.best td{color:var(--fg);font-weight:600}
   .model-table tr.best td:first-child{color:var(--fg)}
-  .model-table .sub{font-size:7px;color:var(--sec);font-weight:400;display:block;letter-spacing:0}
+  .model-table .sub{font-size:7px;color:var(--sec);font-weight:400;display:block;letter-spacing:0;white-space:normal;line-height:1.25}
   .cal-wrap{height:156px;min-width:0}
   .cal-wrap svg{display:block;width:100%;height:100%}
   .model-meta{padding:7px 10px;border-top:1px solid var(--hair);font-size:9px;line-height:1.5;color:var(--sec)}
@@ -276,6 +276,16 @@
   .champ-note{padding:8px 2px;font-size:10px;line-height:1.5;color:var(--sec)}
   .champ-note b{color:var(--tert);font-weight:500}
 
+  .bottom-nav{border-top:1px solid var(--hair);padding:8px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;background:var(--panel)}
+  .bottom-nav .bottom-label{font-family:var(--mono);font-size:8px;letter-spacing:.08em;text-transform:uppercase;color:var(--sec)}
+  .bottom-tabs{display:flex;flex:0 0 auto;gap:0;align-items:center}
+  .bottom-tabs .btn{border-right:0;font-size:9px;text-decoration:none;display:inline-block}
+  .bottom-tabs .btn:last-child{border-right:1px solid var(--hair)}
+  .bottom-tabs .btn.active{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+  .bottom-tabs .btn.active + .btn{border-left:0}
+  .bottom-tabs .btn.rf-tab{border-left:2px solid #E8002D;color:var(--fg)}
+  .bottom-tabs .btn.rf-tab:hover{background:#E8002D;border-color:#E8002D;color:#fff}
+
   @media (max-width:1180px){
     main{grid-template-columns:330px minmax(0,1fr)}
     .col.right{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;align-items:start}
@@ -324,6 +334,7 @@
     main{padding:6px}
     .evidence{padding:0 6px 6px}
     footer{padding:8px 6px}
+    .bottom-nav{padding:6px}
     .uc-body{padding:8px}
     .prob-bars{padding-left:8px;padding-right:8px}
     .tower td,.tower th{padding-left:4px;padding-right:4px}
@@ -509,6 +520,15 @@
   <div><b>What is not in the data</b>Tyre compounds and weather are absent. Stints and tyre age come from pit stops; neutralised laps come from field-median lap times. The source has no flag type, so the page never claims safety car, VSC or red flag.</div>
   <div><b>Model limits</b>The win model is a conditional logit over running cars. It ignores future pit stops, so odds wobble in pit cycles. It does not model retirements, weather, tyre compounds or race control. Pit loss and tyre wear are estimates; n and within R² are shown where they are used.</div>
 </footer>
+<nav id="bottomNav" class="bottom-nav" hidden aria-label="Bottom navigation">
+  <span class="bottom-label">PIT WALL · NAVIGATION</span>
+  <div class="bottom-tabs">
+    <button id="bottomReplayBtn" class="btn active" data-bottom-view="replay">REPLAY CONSOLE</button>
+    <button id="bottomChampsBtn" class="btn" data-bottom-view="champions">CHAMPIONS</button>
+    <a id="bottomRfLabBtn" href="rflab.html" class="btn rf-tab">RF LAB</a>
+    <a id="bottomDtLabBtn" href="dtlab.html" class="btn rf-tab">DT LAB</a>
+  </div>
+</nav>
 
 <script>
 (() => {
@@ -1519,8 +1539,8 @@ function drawPitCard() {
   const rowH = 13;
   container.style.height = `${Math.max(120, circuits.length * rowH + 28)}px`;
   const { svg, w, h } = clearSvg(container);
-  const left = w < 420 ? 94 : 142;
-  const right = w < 420 ? 52 : 72;
+  const left = w < 420 ? 116 : 164;
+  const right = w < 420 ? 52 : 70;
   const m = { l: left, r: right, t: 12, b: 16 };
   const plot = makePlot(w, h, m);
   const maxV = 30;
@@ -1534,8 +1554,10 @@ function drawPitCard() {
     const c = circuits[i];
     const yy = plot.y + i * rowH + rowH / 2;
     const isFocus = c.id === state.race.circuitId;
-    const name = trunc(c.name, w < 420 ? 14 : 25);
-    add(svg, svgEl('text', { class: isFocus ? 'series-label' : 'series-label-muted', x: plot.x - 6, y: yy + 2.5, 'text-anchor': 'end' }, name));
+    const name = trunc(c.name, w < 420 ? 18 : 28);
+    const lbl = svgEl('text', { class: isFocus ? 'series-label' : 'series-label-muted', x: plot.x - 6, y: yy + 2.5, 'text-anchor': 'end' }, name);
+    lbl.appendChild(svgEl('title', {}, c.name));
+    add(svg, lbl);
     if (c.ok && c.med != null) {
       add(svg, svgEl('rect', { class: isFocus ? 'bar-fill-focus' : 'bar-fill', x: plot.x, y: yy - 2.5, width: Math.max(1, x(c.med) - plot.x), height: 5 }));
       add(svg, svgEl('line', { class: isFocus ? 'iqr-focus' : 'iqr', x1: x(c.p25), x2: x(c.p75), y1: yy, y2: yy }));
@@ -1724,6 +1746,8 @@ function setView(view, updateHash = true) {
   $('viewChampsBtn').classList.toggle('active', !replay);
   $('viewReplayBtn').setAttribute('aria-pressed', String(replay));
   $('viewChampsBtn').setAttribute('aria-pressed', String(!replay));
+  if ($('bottomReplayBtn')) $('bottomReplayBtn').classList.toggle('active', replay);
+  if ($('bottomChampsBtn')) $('bottomChampsBtn').classList.toggle('active', !replay);
   if (updateHash && location.hash.slice(1) !== next) history.replaceState(null, '', `#${next}`);
   if (!replay) renderChampions();
 }
@@ -1888,6 +1912,7 @@ async function boot() {
     $('main').hidden = false;
     $('evidence').hidden = false;
     $('footer').hidden = false;
+    $('bottomNav').hidden = false;
     $('footData').textContent = `${index.meta.raceCount} races, ${index.seasons.length} seasons, ${index.meta.lapCount.toLocaleString('en-US')} car-laps with lap times and pit stops. Source: ${index.source}.`;
     await loadRace(def.raceId, def.lap, def.focusId);
     bindUc();
@@ -1900,6 +1925,10 @@ async function boot() {
     $('seasonSel').addEventListener('change', (e) => changeSeason(e.target.value).catch(bootError));
     $('raceSel').addEventListener('change', (e) => changeRace(e.target.value).catch(bootError));
     document.querySelectorAll('.viewbar .btn').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+    document.querySelectorAll('[data-bottom-view]').forEach((b) => b.addEventListener('click', () => {
+      setView(b.dataset.bottomView);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }));
     window.addEventListener('hashchange', () => {
       const next = location.hash === '#champions' ? 'champions' : 'replay';
       if (next !== state.view) setView(next, false);

@@ -1,0 +1,1721 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIT WALL — Single Decision Tree Lab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/profile-card.css">
+<style>
+  :root{
+    color-scheme:light;
+    --canvas:#F7F6F3;
+    --surface:#FFFFFF;
+    --surface-sub:#FBFBFA;
+    --bay:#F7F6F3;
+    --ink:#111111;
+    --ink-body:#2F3437;
+    --ink-sec:#787774;
+    --ink-muted:#787774;
+    --rule:#EAEAEA;
+    --rule-strong:#D8D7D2;
+    --cta-bg:#111111;
+    --cta-hover:#333333;
+    --cta-fg:#FFFFFF;
+    --yes:#346538;
+    --yes-bg:#EDF3EC;
+    --yes-border:rgba(52,101,56,0.22);
+    --no:#9F2F2D;
+    --no-bg:#FDEBEC;
+    --no-border:rgba(159,47,45,0.22);
+    --info:#1F6C9F;
+    --info-bg:#E1F3FE;
+    --warn:#956400;
+    --warn-bg:#FBF3DB;
+    --split-bg:#111111;
+    --split-stroke:#111111;
+    --split-ink:#FFFFFF;
+    --notwin:#956400;
+    --notwin-bg:#FBF3DB;
+    --sel-ring:#111111;
+    --driver-team:#3671C6;
+    --sans:'SF Pro Display','Geist Sans','Helvetica Neue',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;
+    --serif:'Lyon Text','Newsreader','Playfair Display','Georgia','Times New Roman',serif;
+    --mono:'Geist Mono','SF Mono','JetBrains Mono','Cascadia Mono','Consolas',ui-monospace,monospace;
+  }
+  [data-theme="dark"]{
+    color-scheme:dark;
+    --canvas:#111110;
+    --surface:#171716;
+    --surface-sub:#1C1C1B;
+    --bay:#131312;
+    --ink:#F0EFEA;
+    --ink-body:#D4D3CE;
+    --ink-sec:#8E8D89;
+    --ink-muted:#8E8D89;
+    --rule:#282826;
+    --rule-strong:#3A3A36;
+    --cta-bg:#F0EFEA;
+    --cta-hover:#DCDAD3;
+    --cta-fg:#111111;
+    --yes:#9DD1A0;
+    --yes-bg:rgba(52,101,56,0.24);
+    --yes-border:rgba(157,209,160,0.24);
+    --no:#F29B98;
+    --no-bg:rgba(159,47,45,0.24);
+    --no-border:rgba(242,155,152,0.24);
+    --info:#8ECEF8;
+    --info-bg:rgba(31,108,159,0.22);
+    --warn:#E8CA7A;
+    --warn-bg:rgba(149,100,0,0.24);
+    --split-bg:#222220;
+    --split-stroke:#444440;
+    --split-ink:#F0EFEA;
+    --notwin:#E8CA7A;
+    --notwin-bg:rgba(149,100,0,0.22);
+    --sel-ring:#F0EFEA;
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--canvas);color:var(--ink-body);max-width:100%;overflow-x:hidden}
+  body{font-family:var(--sans);font-size:13.5px;line-height:1.6;font-variant-numeric:tabular-nums;min-height:100vh}
+  ::selection{background:var(--cta-bg);color:var(--cta-fg)}
+  button,select,input{font:inherit;color:inherit}
+  select option{background:var(--surface);color:var(--ink)}
+  button{background:none;border:0;cursor:pointer}
+  :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  a{color:inherit}
+  [hidden]{display:none!important}
+
+  /* Subtle editorial depth layer */
+  .ambient-field{
+    position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(640px 420px at 14% 12%, rgba(149,100,0,0.03), transparent 72%),
+      radial-gradient(580px 400px at 86% 24%, rgba(31,108,159,0.025), transparent 74%),
+      radial-gradient(1px 1px at 16px 16px, rgba(17,17,17,0.03) 1px, transparent 0);
+    background-size:100% 100%, 100% 100%, 32px 32px;
+  }
+  [data-theme="dark"] .ambient-field{
+    background:
+      radial-gradient(640px 420px at 14% 12%, rgba(232,202,122,0.025), transparent 72%),
+      radial-gradient(580px 400px at 86% 24%, rgba(142,206,248,0.02), transparent 74%),
+      radial-gradient(1px 1px at 16px 16px, rgba(255,255,255,0.025) 1px, transparent 0);
+    background-size:100% 100%, 100% 100%, 32px 32px;
+  }
+
+  /* Header Bar */
+  header{
+    position:sticky;top:0;z-index:30;
+    background:color-mix(in srgb, var(--surface) 88%, transparent);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--rule);
+  }
+  .topbar{
+    max-width:1360px;margin:0 auto;
+    display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;
+    padding:0 28px;min-height:56px;
+  }
+  .brand-wrap{display:flex;align-items:center;gap:12px;flex:0 0 auto;padding:8px 0}
+  .f1-mark{width:34px;height:15px;flex:none;color:var(--ink)}
+  .brand-block{display:flex;flex-direction:column}
+  .brand{font-size:14px;font-weight:700;letter-spacing:.08em;line-height:1.1;color:var(--ink)}
+  .sub{font-size:11px;color:var(--ink-sec);margin-top:1px}
+  .viewbar{display:flex;align-items:stretch;gap:4px;margin-left:10px;align-self:stretch}
+  .nav-tab{
+    display:inline-flex;align-items:center;gap:7px;
+    padding:0 12px;min-height:56px;
+    font-size:12.5px;font-weight:500;color:var(--ink-sec);
+    text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap;
+    transition:color .2s ease;
+  }
+  .nav-tab:hover{color:var(--ink)}
+  .nav-tab.active{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+  .nav-tab svg{width:14px;height:14px;flex:none;opacity:.75}
+  .nav-tab.active svg{color:var(--ink);opacity:1}
+
+  .top-actions{display:flex;align-items:center;gap:10px;margin-left:auto}
+  .split-tag{
+    padding:4px 11px;border:1px solid var(--rule);border-radius:9999px;
+    background:var(--info-bg);font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+    color:var(--info);white-space:nowrap;
+  }
+  .split-tag b{font-weight:700;color:var(--info)}
+  .icon-btn{
+    display:inline-flex;align-items:center;padding:6px 12px;border-radius:6px;
+    border:1px solid var(--rule);background:var(--surface);
+    color:var(--ink);font-size:12px;font-weight:600;white-space:nowrap;
+    transition:border-color .2s ease,background-color .2s ease,transform .12s ease;
+  }
+  .icon-btn:hover{border-color:var(--rule-strong);background:var(--bay)}
+  .icon-btn:active{transform:scale(0.98)}
+
+  /* Main Container */
+  .dt-shell{
+    position:relative;z-index:1;
+    max-width:1360px;margin:0 auto;padding:32px 28px 44px;
+    display:flex;flex-direction:column;gap:28px;min-width:0;
+  }
+
+  /* Hero & Unified Control Strip */
+  .hero-strip{
+    display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;
+    gap:20px 32px;padding-bottom:24px;border-bottom:1px solid var(--rule);
+  }
+  .hero-copy{min-width:0;max-width:60ch}
+  .hero-eyebrow{
+    display:inline-flex;align-items:center;gap:6px;
+    padding:3px 10px;border-radius:9999px;margin-bottom:10px;
+    background:var(--warn-bg);color:var(--warn);
+    font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+  }
+  .hero-title{
+    font-family:var(--serif);font-size:36px;font-weight:500;margin:0;
+    line-height:1.1;letter-spacing:-0.025em;color:var(--ink);
+  }
+  .hero-sub{font-size:14px;color:var(--ink-sec);margin-top:8px;line-height:1.6}
+
+  .selector-bar{
+    display:flex;flex-wrap:nowrap;align-items:stretch;
+    background:var(--surface);border:1px solid var(--rule);border-radius:8px;
+    overflow:hidden;
+  }
+  .sel-field{
+    display:flex;flex-direction:column;gap:3px;padding:10px 16px;min-width:0;
+    border-right:1px solid var(--rule);
+  }
+  .sel-field:last-child{border-right:0}
+  .sel-lbl{
+    display:flex;align-items:center;gap:6px;
+    font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-sec);
+  }
+  .team-pip{width:8px;height:8px;border-radius:2px;flex:none;background:var(--driver-team)}
+  .sel-wrap{position:relative;display:inline-flex;align-items:center}
+  .sel-field select{
+    appearance:none;-webkit-appearance:none;background:transparent;border:0;
+    padding:2px 22px 2px 0;font-size:13px;font-weight:600;color:var(--ink);
+    cursor:pointer;max-width:235px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;
+  }
+  .sel-field.lap-field select{min-width:86px}
+  .sel-wrap::after{content:'▾';position:absolute;right:2px;font-size:10px;color:var(--ink-sec);pointer-events:none}
+
+  /* Editorial Bento Workspace */
+  .bench-grid{
+    display:grid;
+    grid-template-columns:360px minmax(0,1fr);
+    gap:20px;align-items:stretch;overflow:visible;
+  }
+
+  /* Left Rail Bento Stack */
+  .left-rail{
+    display:flex;flex-direction:column;gap:20px;min-width:0;
+  }
+  .main-stage{
+    display:flex;flex-direction:column;gap:20px;min-width:0;
+  }
+  .zone{
+    display:flex;flex-direction:column;min-width:0;
+    background:var(--surface);border:1px solid var(--rule);border-radius:12px;
+    transition:box-shadow .2s ease;
+  }
+  .zone:hover{box-shadow:0 2px 8px rgba(0,0,0,0.04)}
+  .zone-head{
+    display:flex;justify-content:space-between;align-items:baseline;gap:12px;
+    padding:16px 24px;border-bottom:1px solid var(--rule);
+  }
+  .zone-head h2{
+    margin:0;font-size:14.5px;font-weight:600;letter-spacing:-0.01em;color:var(--ink);
+  }
+  .zone-meta{font-family:var(--mono);font-size:11px;color:var(--ink-sec);white-space:nowrap}
+
+  /* Step 1: Input Snapshot Table */
+  .feat-table{padding:20px 24px;display:flex;flex-direction:column;gap:0}
+  .snap-summary{
+    display:grid;grid-template-columns:minmax(0,1.2fr) auto auto;gap:8px;align-items:baseline;
+    padding-bottom:12px;margin-bottom:6px;border-bottom:1px solid var(--rule);font-size:12px;
+  }
+  .snap-race{font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .snap-lap{font-family:var(--mono);font-size:11px;color:var(--ink-sec)}
+  .snap-pos{
+    font-family:var(--mono);font-size:11px;font-weight:700;color:var(--ink);
+    padding-left:8px;border-left:2px solid var(--driver-team);
+  }
+
+  .feat-row{
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    padding:10px 0;border-bottom:1px solid var(--rule);
+  }
+  .feat-row:last-child{border-bottom:0;padding-bottom:2px}
+  .feat-name{min-width:0}
+  .feat-name b{display:block;font-size:12.5px;font-weight:600;color:var(--ink)}
+  .feat-name span{display:block;font-size:11.5px;color:var(--ink-sec);line-height:1.45}
+  .feat-val{text-align:right;flex:none}
+  .feat-val b{display:block;font-family:var(--mono);font-size:13px;font-weight:700;color:var(--ink)}
+  .feat-val span{display:block;font-family:var(--mono);font-size:10.5px;color:var(--ink-sec)}
+
+  /* Step 3: Prediction Result */
+  .final-body{padding:20px 24px 24px;display:flex;flex-direction:column;gap:14px;flex:1;overflow:visible}
+  .pc-slot{
+    width:100%;display:flex;align-items:center;justify-content:center;
+    padding:2px 0 4px;overflow:visible;
+  }
+  .final-kicker{font-family:var(--mono);font-size:11px;color:var(--ink-sec);line-height:1.3}
+  .portrait-frame{
+    width:92px;height:92px;border-radius:8px;overflow:hidden;
+    background:var(--bay);border:1px solid var(--rule);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .portrait-frame img{width:100%;height:100%;object-fit:cover;display:block}
+  .portrait-mono{font-family:var(--mono);font-size:20px;font-weight:700;color:var(--ink-sec)}
+
+  .outcome-strip{
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+    padding:12px 14px;background:var(--bay);border:1px solid var(--rule);border-radius:8px;
+  }
+  .class-pill{
+    display:inline-flex;align-items:center;padding:3px 10px;border-radius:9999px;
+    font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
+  }
+  .class-pill.win{background:var(--yes-bg);border:1px solid var(--yes-border);color:var(--yes)}
+  .class-pill.notwin{background:var(--warn-bg);border:1px solid var(--rule);color:var(--warn)}
+  .prob-readout{text-align:right}
+  .prob-big{font-family:var(--mono);font-size:20px;font-weight:700;color:var(--ink);line-height:1.05}
+  .prob-sub{font-size:11px;color:var(--ink-sec);margin-top:2px}
+
+  .verdict-row{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    padding:10px 14px;background:var(--surface-sub);border:1px solid var(--rule);border-radius:8px;
+    font-size:12px;color:var(--ink-sec);
+  }
+  .verdict-row strong{color:var(--ink)}
+  .verdict-pill{
+    padding:2px 10px;border-radius:9999px;font-size:10.5px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.05em;
+  }
+  .verdict-pill.hit{background:var(--yes-bg);color:var(--yes);border:1px solid var(--yes-border)}
+  .verdict-pill.miss{background:var(--no-bg);color:var(--no);border:1px solid var(--no-border)}
+  .verdict-pill.neutral{background:var(--info-bg);color:var(--info);border:1px solid var(--rule)}
+  .final-note{font-size:12px;color:var(--ink-sec);line-height:1.6;margin-top:auto}
+
+  /* Step 2: Interactive Single Tree Stage */
+  .tree-controls{display:inline-flex;gap:4px;padding:3px;background:var(--bay);border:1px solid var(--rule);border-radius:6px}
+  .tree-pill{
+    padding:4px 11px;border-radius:4px;
+    font-size:11.5px;font-weight:600;color:var(--ink-sec);
+    transition:background-color .18s ease,color .18s ease,transform .12s ease;
+  }
+  .tree-pill:hover{color:var(--ink)}
+  .tree-pill:active{transform:scale(0.98)}
+  .tree-pill.active{background:var(--cta-bg);color:var(--cta-fg)}
+
+  .tree-stage-body{
+    padding:24px;display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:20px;align-items:stretch;
+  }
+  .tree-viz-box{
+    background:var(--bay);border:1px solid var(--rule);border-radius:8px;
+    overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;min-width:0;
+  }
+  .window-bar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:9px 14px;background:var(--surface);border-bottom:1px solid var(--rule);
+  }
+  .window-dots{display:inline-flex;align-items:center;gap:6px}
+  .window-dots span{width:8px;height:8px;border-radius:50%;background:var(--rule-strong);display:inline-block}
+  .window-title{font-family:var(--mono);font-size:10.5px;color:var(--ink-sec)}
+  .tree-viz-inner{padding:14px;display:flex;flex-direction:column;gap:12px;flex:1;justify-content:space-between}
+  .tree-viz-scroll{width:100%;overflow-x:auto;overflow-y:hidden}
+  .tree-svg{display:block;width:100%;height:auto;max-height:420px}
+  .tree-svg.full-mode{min-width:740px;max-height:380px}
+  .tree-svg [data-nid]{cursor:pointer}
+
+  .edge-active{
+    stroke-dasharray:420;stroke-dashoffset:0;
+    animation:traceFlow .35s ease-out;
+  }
+  @keyframes traceFlow{
+    from{stroke-dashoffset:420}
+    to{stroke-dashoffset:0}
+  }
+
+  .tree-footer-bar{
+    display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;
+    gap:8px 14px;padding-top:10px;border-top:1px solid var(--rule);
+  }
+  .tree-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--ink-sec)}
+  .tleg{display:inline-flex;align-items:center;gap:6px}
+  .tleg i{display:inline-block;width:10px;height:10px;border-radius:3px}
+  .node-inspector{
+    background:var(--surface);border:1px solid var(--rule);border-radius:6px;
+    padding:8px 12px;font-size:11.5px;color:var(--ink-sec);display:flex;flex-wrap:wrap;
+    justify-content:space-between;align-items:center;gap:6px 12px;
+  }
+  .node-inspector b{color:var(--ink)}
+  .node-inspector .ni-meta{font-family:var(--mono);font-size:11px;color:var(--ink-sec)}
+
+  .tree-side-summary{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .tree-pred-card{
+    background:var(--bay);border:1px solid var(--rule);border-radius:8px;padding:16px;
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .tree-pred-card .lbl{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-sec)}
+  .tree-verdict{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .tree-verdict-cls{font-family:var(--serif);font-size:26px;font-weight:500;line-height:1}
+  .tree-verdict-cls.win{color:var(--yes)}
+  .tree-verdict-cls.notwin{color:var(--ink)}
+  .tree-prob-tag{font-family:var(--mono);font-size:17px;font-weight:700;color:var(--ink)}
+  .tree-explain{font-size:12px;color:var(--ink-sec);line-height:1.55}
+
+  .path-box{
+    background:var(--bay);border:1px solid var(--rule);border-radius:8px;padding:14px;
+    flex:1;display:flex;flex-direction:column;gap:8px;min-height:0;
+  }
+  .path-box-hdr{font-size:11.5px;font-weight:600;color:var(--ink)}
+  .path-list{display:flex;flex-direction:column;gap:5px}
+  .path-item{
+    display:flex;align-items:flex-start;gap:9px;font-size:11.5px;line-height:1.45;
+    padding:7px 9px;border-radius:6px;border:1px solid transparent;cursor:pointer;
+    transition:background-color .16s ease,border-color .16s ease;
+  }
+  .path-item:hover{background:var(--surface)}
+  .path-item.active{background:var(--surface);border-color:var(--sel-ring)}
+  .p-idx{
+    min-width:20px;height:20px;padding:0 5px;border-radius:4px;flex:none;margin-top:1px;
+    display:inline-flex;align-items:center;justify-content:center;
+    background:var(--surface);border:1px solid var(--rule);
+    color:var(--ink);font-family:var(--mono);font-size:10px;font-weight:600;
+  }
+  .p-q{font-weight:600;color:var(--ink)}
+  .p-a{color:var(--ink-sec);font-size:11px}
+  .p-a strong{font-family:var(--mono);color:var(--ink)}
+  .p-a .yes{color:var(--yes);font-weight:700;white-space:nowrap}
+  .p-a .no{color:var(--no);font-weight:700;white-space:nowrap}
+
+  .dt-notice{
+    padding:10px 12px;margin-bottom:10px;border-radius:6px;
+    background:var(--warn-bg);border:1px solid var(--rule);
+    color:var(--warn);font-size:12px;line-height:1.5;
+  }
+
+  /* Step 4: Model Performance Ledger */
+  .perf-body{padding:20px 24px 24px;display:flex;flex-direction:column;gap:14px}
+  .perf-grid{
+    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;
+  }
+  .perf-item{
+    padding:14px;border:1px solid var(--rule);border-radius:8px;background:var(--bay);
+    display:flex;flex-direction:column;gap:6px;min-width:0;
+  }
+  .perf-top{display:flex;flex-direction:column;gap:2px;padding-bottom:6px;border-bottom:1px solid var(--rule)}
+  .perf-top span{font-size:11px;font-weight:600;color:var(--ink-sec)}
+  .perf-top b{font-family:var(--mono);font-size:18px;font-weight:700;color:var(--ink)}
+  .perf-bar{height:3px;border-radius:2px;background:var(--rule);margin:2px 0}
+  .perf-fill{height:100%;border-radius:2px;background:var(--ink)}
+  .perf-desc{font-size:11px;color:var(--ink-sec);line-height:1.45;margin-top:2px}
+
+  .perf-scope{
+    display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;
+    padding-top:4px;font-size:12px;color:var(--ink-sec);line-height:1.55;
+  }
+  .perf-scope strong{color:var(--ink)}
+  .hp-mono{
+    font-family:var(--mono);font-size:11px;color:var(--info);
+    background:var(--info-bg);padding:2px 7px;border-radius:4px;
+  }
+  .compare-link{
+    display:inline-flex;align-items:center;gap:7px;padding:8px 15px;border-radius:6px;
+    background:var(--cta-bg);color:var(--cta-fg);
+    font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;
+    transition:background-color .18s ease,transform .12s ease;
+  }
+  .compare-link:hover{background:var(--cta-hover)}
+  .compare-link:active{transform:scale(0.98)}
+
+  /* Takeaway & Footer */
+  .takeaway-bar{
+    border:1px solid var(--rule);border-radius:12px;
+    background:var(--surface);padding:16px 24px;
+    display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 16px;
+    font-size:13px;color:var(--ink-body);
+  }
+  .takeaway-bar b{color:var(--ink)}
+
+  footer{
+    position:relative;z-index:1;
+    max-width:1360px;margin:0 auto;padding:18px 28px 28px;
+    border-top:1px solid var(--rule);
+    display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 18px;
+    color:var(--ink-sec);font-size:12px;
+  }
+  .foot-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .foot-tab{
+    display:inline-flex;align-items:center;padding:5px 11px;border-radius:6px;
+    border:1px solid var(--rule);font-size:11.5px;font-weight:600;
+    text-decoration:none;color:var(--ink-sec);background:var(--surface);
+    transition:border-color .18s ease,color .18s ease,transform .12s ease;
+  }
+  .foot-tab:hover{border-color:var(--rule-strong);color:var(--ink)}
+  .foot-tab:active{transform:scale(0.98)}
+  .foot-tab.active{background:var(--cta-bg);border-color:var(--cta-bg);color:var(--cta-fg)}
+
+  .boot{
+    position:relative;z-index:1;
+    display:flex;align-items:center;justify-content:center;min-height:60vh;
+    font-family:var(--mono);font-size:12px;color:var(--ink-sec);text-align:center;padding:24px;
+  }
+  .boot .err{color:var(--ink);max-width:520px;line-height:1.6}
+
+  @keyframes enterUp{
+    from{opacity:0;transform:translateY(12px)}
+    to{opacity:1;transform:none}
+  }
+  @keyframes ambientDrift{
+    0%,100%{transform:translate3d(0,0,0)}
+    50%{transform:translate3d(1.5%,1.2%,0)}
+  }
+  @media (prefers-reduced-motion:no-preference){
+    .ambient-field{animation:ambientDrift 24s ease-in-out infinite}
+    .dt-stagger{animation:enterUp 600ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--index, 0) * 80ms) both}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .ambient-field,.edge-active,.dt-stagger{animation:none!important;opacity:1!important;transform:none!important}
+  }
+
+  /* Responsive Breakpoints */
+  @media (max-width:1240px){
+    .bench-grid{grid-template-columns:1fr}
+    .left-rail{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+    .perf-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  }
+  @media (max-width:900px){
+    .left-rail{grid-template-columns:1fr}
+    .tree-stage-body{grid-template-columns:1fr}
+    .split-tag{display:none}
+  }
+  @media (max-width:600px){
+    .topbar{padding:8px 14px;gap:6px 10px}
+    .viewbar{order:3;width:100%;margin-left:0;flex-wrap:wrap;gap:0;border-top:1px solid var(--rule)}
+    .nav-tab{min-height:40px;padding:0 9px;font-size:11.5px;flex:1 1 auto;justify-content:center}
+    .dt-shell{padding:18px 14px 28px;gap:18px}
+    .hero-title{font-size:28px}
+    .selector-bar{width:100%;flex-direction:column}
+    .sel-field{border-right:0;border-bottom:1px solid var(--rule)}
+    .sel-field:last-child{border-bottom:0}
+    .sel-field select{max-width:none;width:100%}
+    .zone-head{padding:14px 16px}
+    .feat-table,.final-body,.tree-stage-body,.perf-body{padding:14px 16px}
+    .perf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .portrait-frame{width:80px;height:80px}
+    footer{padding:14px}
+  }
+</style>
+</head>
+<body>
+<div class="ambient-field" aria-hidden="true"></div>
+<header>
+  <div class="topbar">
+    <div class="brand-wrap">
+      <svg class="f1-mark" viewBox="0 0 64 26" aria-hidden="true">
+        <path fill="currentColor" d="M4 20 L16 6 L46 6 L41 11 L20 11 L15 16 L36 16 L31 20 Z"/>
+        <path fill="currentColor" d="M48 6 L59 6 L46 20 L35 20 Z"/>
+      </svg>
+      <div class="brand-block">
+        <div class="brand">PIT WALL</div>
+        <div class="sub">Decision Tree Lab</div>
+      </div>
+    </div>
+
+    <nav class="viewbar" aria-label="Primary navigation">
+      <a href="index.html" class="nav-tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        Replay Console
+      </a>
+      <a href="index.html#champions" class="nav-tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+        Champions
+      </a>
+      <a href="rflab.html" class="nav-tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v5l-5.5 9.2A2 2 0 0 0 6.2 20h11.6a2 2 0 0 0 1.7-2.8L14 8V3"/></svg>
+        RF Lab
+      </a>
+      <button class="nav-tab active" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M12 8h6l-2 4 2 4H6l2-4-2-4h6"/></svg>
+        DT Lab
+      </button>
+    </nav>
+
+    <div class="top-actions">
+      <span class="split-tag">Train <b>2011–2022</b> · Test <b>2023–2026</b></span>
+      <button id="themeBtn" class="icon-btn" title="Switch color theme">
+        <span id="themeLbl">Dark theme</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div id="boot" class="boot">Loading standalone decision tree model...</div>
+
+<main id="dtApp" class="dt-shell" hidden>
+  <!-- Hero & Unified Telemetry Selectors -->
+  <section class="hero-strip dt-stagger" style="--index:0" aria-label="Race and driver snapshot selectors">
+    <div class="hero-copy">
+      <span class="hero-eyebrow">Classifier Inspection · Depth 6</span>
+      <h1 class="hero-title">Single Decision Tree</h1>
+      <p class="hero-sub">Trace how one trained decision tree walks from five live lap telemetry inputs to a race-win prediction.</p>
+    </div>
+
+    <div class="selector-bar">
+      <label class="sel-field">
+        <span class="sel-lbl">Race</span>
+        <span class="sel-wrap"><select id="raceSel" aria-label="Select Grand Prix"></select></span>
+      </label>
+      <label class="sel-field lap-field">
+        <span class="sel-lbl">Lap</span>
+        <span class="sel-wrap"><select id="lapSel" aria-label="Select Lap"></select></span>
+      </label>
+      <label class="sel-field">
+        <span class="sel-lbl"><span class="team-pip" id="driverTeamPip"></span>Driver</span>
+        <span class="sel-wrap"><select id="driverSel" aria-label="Select Driver"></select></span>
+      </label>
+    </div>
+  </section>
+
+  <!-- Editorial Bento Workspace -->
+  <div class="bench-grid">
+    <!-- Left Telemetry Rail: Step 1 Input & Step 3 Verdict -->
+    <aside class="left-rail" aria-label="Input features and prediction outcome">
+      <section class="zone dt-stagger" style="--index:1" id="step1Card" aria-label="Step 1 Input Snapshot">
+        <div class="zone-head">
+          <h2>1. Input snapshot</h2>
+          <span class="zone-meta" id="snapTag">Lap 30</span>
+        </div>
+        <div class="feat-table" id="featTable"></div>
+      </section>
+
+      <section class="zone dt-stagger" id="step3Card" aria-label="Step 3 Prediction Result" style="--index:2;flex:1">
+        <div class="zone-head">
+          <h2>3. Prediction result</h2>
+          <span class="zone-meta" id="railStep1Sub">Leaf check</span>
+        </div>
+        <div class="final-body" id="finalBody"></div>
+      </section>
+    </aside>
+
+    <!-- Right Main Stage: Step 2 Interactive Tree & Step 4 Evaluation -->
+    <div class="main-stage">
+      <section class="zone dt-stagger" style="--index:1" id="step2Card" aria-label="Step 2 How the Decision Tree Works">
+        <div class="zone-head">
+          <div>
+            <h2 id="treeTitle">2. Standalone Decision Tree</h2>
+            <div class="sub" id="treeSub" style="margin-top:2px">Decision path for the selected driver and lap</div>
+          </div>
+          <div class="tree-controls" role="group" aria-label="Tree diagram mode">
+            <button type="button" class="tree-pill active" id="modePathBtn" data-mode="path">Active path</button>
+            <button type="button" class="tree-pill" id="modeFullBtn" data-mode="full">Full tree</button>
+          </div>
+        </div>
+
+        <div class="tree-stage-body">
+          <div class="tree-viz-box">
+            <div class="window-bar" aria-hidden="true">
+              <span class="window-dots"><span></span><span></span><span></span></span>
+              <span class="window-title">decision-tree.svg</span>
+            </div>
+            <div class="tree-viz-inner">
+              <div class="tree-viz-scroll">
+                <svg class="tree-svg" id="treeSvg" role="img" aria-label="Decision tree rule schematic"></svg>
+              </div>
+              <div class="tree-footer-bar">
+                <div class="tree-legend">
+                  <span class="tleg"><i style="background:var(--split-bg);border:1px solid var(--split-stroke)"></i>Decision node</span>
+                  <span class="tleg"><i style="background:var(--yes)"></i>Yes (≤)</span>
+                  <span class="tleg"><i style="background:var(--no)"></i>No (&gt;)</span>
+                  <span class="tleg"><i style="background:var(--notwin)"></i>Leaf node</span>
+                </div>
+                <span class="zone-meta" id="treeMetaTag">Max depth 6</span>
+              </div>
+              <div class="node-inspector" id="nodeInspector" aria-live="polite"></div>
+            </div>
+          </div>
+
+          <div class="tree-side-summary">
+            <div class="tree-pred-card" id="treePredCard"></div>
+            <div class="path-box">
+              <div class="path-box-hdr" id="pathHdr">Decision rule path</div>
+              <div class="path-list" id="pathList"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="zone dt-stagger" style="--index:2" id="step4Card" aria-label="Step 4 Model Performance">
+        <div class="zone-head">
+          <h2>4. Held-out model performance (2023–2026)</h2>
+          <span class="zone-meta" id="perfMetaTag">91 unseen races</span>
+        </div>
+        <div class="perf-body" id="perfBody"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Summary Takeaway -->
+  <div class="takeaway-bar dt-stagger" style="--index:3" id="takeawayBar"></div>
+</main>
+
+<footer id="footer" hidden>
+  <span id="footData">PIT WALL Decision Tree Lab — trained scikit-learn classifier and real Formula 1 timing telemetry.</span>
+  <nav id="bottomNav" class="foot-tabs" aria-label="Bottom navigation">
+    <a href="index.html" class="foot-tab">Replay Console</a>
+    <a href="index.html#champions" class="foot-tab">Champions</a>
+    <a href="rflab.html" class="foot-tab">RF Lab</a>
+    <span class="foot-tab active">DT Lab</span>
+  </nav>
+</footer>
+
+<script src="assets/profile-card.js"></script>
+<script>
+(() => {
+'use strict';
+
+const NS = 'http://www.w3.org/2000/svg';
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const median = (arr) => {
+  if (!arr.length) return NaN;
+  const a = arr.slice().sort((x, y) => x - y);
+  const n = a.length;
+  return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
+};
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+function safeTeamColor(hex) {
+  return HEX_COLOR.test(String(hex || '')) ? String(hex).toUpperCase() : '#3671C6';
+}
+
+const state = {
+  index: null,
+  dtModel: null,
+  dtDemo: null,
+  treeMeta: null,
+  seasonCache: new Map(),
+  testRaces: [],
+  raceId: null,
+  lap: 30,
+  driverId: null,
+
+  treeMode: 'path',
+  selectedNid: null,
+  driverNotice: '',
+  lastTrace: null,
+  lastRow: null,
+
+  sim: null,
+  seasonData: null,
+  theme: 'light',
+  cardCtrl: null,
+};
+
+function buildTreeMeta(tree) {
+  const N = tree.f.length;
+  const parent = new Array(N).fill(-1);
+  const depth = new Array(N).fill(0);
+  const xPos = new Array(N).fill(0);
+  let leafCount = 0;
+  let maxDepth = 0;
+  function dfs(nid, d, par) {
+    parent[nid] = par;
+    depth[nid] = d;
+    if (d > maxDepth) maxDepth = d;
+    if (tree.f[nid] < 0) {
+      xPos[nid] = leafCount++;
+      return;
+    }
+    const l = tree.l[nid];
+    const r = tree.r[nid];
+    dfs(l, d + 1, nid);
+    dfs(r, d + 1, nid);
+    xPos[nid] = (xPos[l] + xPos[r]) / 2;
+  }
+  if (N > 0) dfs(0, 0, -1);
+  return { parent, depth, xPos, leafCount, maxDepth };
+}
+
+function svgEl(tag, attrs = {}, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null) continue;
+    e.setAttribute(k, v);
+  }
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function applyTheme(theme) {
+  state.theme = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = state.theme;
+  $('themeLbl').textContent = state.theme === 'dark' ? 'Light theme' : 'Dark theme';
+  try { localStorage.setItem('pitwall-theme', state.theme); } catch (e) {}
+  if (state.sim && state.dtDemo) renderAll();
+}
+
+function bootError(err) {
+  $('boot').innerHTML = `<div class="err">Telemetry model files failed to load (${esc(err.message)}).<br><br>Serve this workspace over HTTP with <span style="font-family:var(--mono)">python -m http.server 8000</span> and open <span style="font-family:var(--mono)">dtlab.html</span>.</div>`;
+}
+
+async function loadSeason(year) {
+  const y = Number(year);
+  if (state.seasonCache.has(y)) return state.seasonCache.get(y);
+  const res = await fetch(`data/s${y}.json`);
+  if (!res.ok) throw new Error(`data/s${y}.json: ${res.status}`);
+  const data = await res.json();
+  state.seasonCache.set(y, data);
+  return data;
+}
+
+// Exact feature engineering parity with build_data.py and index.html
+function computeSim(race, season) {
+  const total = race.laps;
+  const neutralSet = new Set(race.neutral || []);
+  const drivers = (race.drivers || []).map((raw) => {
+    const id = raw.id;
+    const meta = season.drivers[String(id)] || { code: '???', name: `Driver ${id}` };
+    const laps = raw.laps.slice();
+    const pos = raw.pos.slice();
+    const lastLap = laps.length;
+    const pits = (raw.pits || []).slice().sort((a, b) => a[0] - b[0]);
+    const inOut = new Set();
+    for (const [lap] of pits) { inOut.add(lap); inOut.add(lap + 1); }
+    const cum = new Array(total + 1).fill(NaN);
+    cum[0] = 0;
+    for (let l = 1; l <= lastLap; l++) cum[l] = cum[l - 1] + laps[l - 1];
+    const stopsBefore = new Array(total + 1).fill(0);
+    for (let l = 1; l <= total; l++) {
+      let c = 0;
+      for (const [pl] of pits) { if (pl < l) c++; else break; }
+      stopsBefore[l] = c;
+    }
+    return {
+      id, meta, laps, pos, lastLap, pits, inOut, cum, stopsBefore,
+      team: raw.team, result: raw.result || null,
+      pace: new Array(total + 1).fill(NaN),
+      gap: new Array(total + 1).fill(NaN),
+    };
+  });
+
+  const sim = { total, drivers, neutralSet };
+
+  for (const d of sim.drivers) {
+    for (let lap = 1; lap <= d.lastLap; lap++) {
+      let vals = [];
+      for (let ll = lap; ll >= Math.max(1, lap - 9); ll--) {
+        if (ll >= 2 && !neutralSet.has(ll) && !d.inOut.has(ll)) vals.push(d.laps[ll - 1]);
+        if (vals.length === 5) break;
+      }
+      if (vals.length < 2) {
+        vals = [];
+        for (let ll = lap; ll >= 1; ll--) {
+          vals.push(d.laps[ll - 1]);
+          if (vals.length === 5) break;
+        }
+      }
+      d.pace[lap] = vals.length ? median(vals) : NaN;
+    }
+  }
+
+  for (let lap = 1; lap <= total; lap++) {
+    const running = driversAt(sim, lap);
+    if (!running.length) continue;
+    const leader = running[0];
+    for (const d of sim.drivers) {
+      if (lap <= d.lastLap) d.gap[lap] = Math.max(0, (d.cum[lap] - leader.cum[lap]) / 1000);
+    }
+  }
+  return sim;
+}
+
+function driversAt(sim, lap) {
+  return sim.drivers
+    .filter((d) => lap <= d.lastLap && d.pos[lap - 1] != null)
+    .sort((a, b) => (a.pos[lap - 1] - b.pos[lap - 1]) || (a.id - b.id));
+}
+
+function computeFeaturesAtLap(sim, lap) {
+  const running = driversAt(sim, lap);
+  if (!running.length) return [];
+  const leader = running[0];
+  const paceLead = leader.pace[lap];
+  const medStops = median(running.map((d) => d.stopsBefore[lap]));
+  const lapsLeft = sim.total - lap;
+  const mean = state.dtDemo.scaler.mean;
+  const std = state.dtDemo.scaler.std;
+
+  return running.map((d) => {
+    const pos = d.pos[lap - 1];
+    const gap = d.gap[lap];
+    const pace = d.pace[lap];
+    const paceDiff = (isFinite(pace) && isFinite(paceLead)) ? clamp((pace - paceLead) / 1000, -3, 5) : 0;
+    const rawPaceDelta = (isFinite(pace) && isFinite(paceLead)) ? (pace - paceLead) / 1000 : 0;
+    const f = [
+      Math.log(pos),
+      Math.log(pos) * lapsLeft / sim.total,
+      Math.min(gap, 300) / Math.sqrt(lapsLeft + 1),
+      paceDiff * Math.sqrt(lapsLeft + 1) / 10,
+      clamp(d.stopsBefore[lap] - medStops, -2, 2),
+    ];
+    const z = f.map((v, i) => (v - mean[i]) / std[i]);
+    return {
+      driver: d,
+      pos,
+      lapsLeft,
+      totalLaps: sim.total,
+      gapS: gap,
+      paceDiffS: rawPaceDelta,
+      stops: d.stopsBefore[lap],
+      medStops,
+      f,
+      z,
+    };
+  });
+}
+
+function evalTree(tree, z) {
+  const f = tree.f, l = tree.l, r = tree.r, zz = tree.z, p = tree.p, n = tree.n;
+  let nid = 0;
+  const steps = [];
+  while (nid >= 0 && nid < f.length) {
+    const feat = f[nid];
+    if (feat < 0) {
+      return { leafNode: nid, prob: p[nid], samples: n[nid], steps };
+    }
+    const goLeft = z[feat] <= zz[nid];
+    steps.push({ nid, feat, zThresh: zz[nid], goLeft, left: l[nid], right: r[nid], samples: n[nid], nodeProb: p[nid] });
+    nid = goLeft ? l[nid] : r[nid];
+  }
+  return { leafNode: 0, prob: 0, samples: 0, steps };
+}
+
+function fmtThreshold(featIdx, zThresh, row) {
+  const mean = state.dtDemo.scaler.mean[featIdx];
+  const std = state.dtDemo.scaler.std[featIdx];
+  const rawThresh = zThresh * std + mean;
+  if (featIdx === 0) {
+    const posCut = Math.max(1, Math.floor(Math.exp(rawThresh) + 1e-9));
+    return {
+      shortQ: `Pos ≤ P${posCut}`,
+      fullQ: `Position ≤ P${posCut} (ln pos ≤ ${rawThresh.toFixed(2)})`,
+      actual: `P${row.pos}`,
+    };
+  }
+  if (featIdx === 1) {
+    return {
+      shortQ: `Pos×Left ≤ ${rawThresh.toFixed(2)}`,
+      fullQ: `ln(Pos) × Remaining ≤ ${rawThresh.toFixed(2)}`,
+      actual: `${row.f[1].toFixed(3)} (P${row.pos}, ${row.lapsLeft}L left)`,
+    };
+  }
+  if (featIdx === 2) {
+    const eqGap = rawThresh * Math.sqrt(row.lapsLeft + 1);
+    return {
+      shortQ: `Gap/√L ≤ ${rawThresh.toFixed(2)}`,
+      fullQ: `Gap / √(Left+1) ≤ ${rawThresh.toFixed(2)} (≈ ${eqGap.toFixed(1)}s at L${state.lap})`,
+      actual: `${row.f[2].toFixed(3)} (${row.gapS.toFixed(2)}s gap)`,
+    };
+  }
+  if (featIdx === 3) {
+    return {
+      shortQ: `Pace×√L ≤ ${rawThresh.toFixed(2)}`,
+      fullQ: `Pace delta × √(Left+1)/10 ≤ ${rawThresh.toFixed(2)}`,
+      actual: `${row.f[3].toFixed(3)} (${row.paceDiffS >= 0 ? '+' : ''}${row.paceDiffS.toFixed(2)}s/lap)`,
+    };
+  }
+  return {
+    shortQ: `Stops−Med ≤ ${rawThresh.toFixed(2)}`,
+    fullQ: `Pit stops − Field median ≤ ${rawThresh.toFixed(2)}`,
+    actual: `${row.f[4] >= 0 ? '+' : ''}${row.f[4].toFixed(1)} (${row.stops} vs ${row.medStops} med)`,
+  };
+}
+
+function fmtNodeShortRule(featIdx, zThresh) {
+  const mean = state.dtDemo.scaler.mean[featIdx];
+  const std = state.dtDemo.scaler.std[featIdx];
+  const rawThresh = zThresh * std + mean;
+  if (featIdx === 0) return `Pos≤P${Math.max(1, Math.floor(Math.exp(rawThresh) + 1e-9))}`;
+  if (featIdx === 1) return `Pos×L≤${rawThresh.toFixed(1)}`;
+  if (featIdx === 2) return `Gap/√L≤${rawThresh.toFixed(2)}`;
+  if (featIdx === 3) return `Pace≤${rawThresh.toFixed(2)}`;
+  return `Stops≤${rawThresh.toFixed(2)}`;
+}
+
+function setTreeMode(mode) {
+  state.treeMode = mode === 'full' ? 'full' : 'path';
+  $('modePathBtn').classList.toggle('active', state.treeMode === 'path');
+  $('modeFullBtn').classList.toggle('active', state.treeMode === 'full');
+  $('treeSvg').classList.toggle('full-mode', state.treeMode === 'full');
+  if (state.lastRow && state.lastTrace) {
+    renderStep2Tree(state.lastRow, state.lastTrace);
+  }
+}
+
+function selectNode(nid) {
+  if (!state.dtDemo) return;
+  const n = Number(nid);
+  if (!Number.isInteger(n) || n < 0 || n >= state.dtDemo.trees[0].f.length) return;
+  state.selectedNid = n;
+  if (state.lastRow && state.lastTrace) {
+    renderStep2Tree(state.lastRow, state.lastTrace);
+  }
+}
+
+async function boot() {
+  try {
+    try {
+      const saved = localStorage.getItem('pitwall-theme');
+      if (saved === 'light' || saved === 'dark') applyTheme(saved);
+    } catch (e) {}
+
+    const [index, dtModel, dtDemo] = await Promise.all([
+      fetch('data/index.json').then((r) => { if (!r.ok) throw new Error(`data/index.json: ${r.status}`); return r.json(); }),
+      fetch('data/dt_model.json').then((r) => { if (!r.ok) throw new Error(`data/dt_model.json: ${r.status}`); return r.json(); }),
+      fetch('data/dt_demo.json').then((r) => { if (!r.ok) throw new Error(`data/dt_demo.json: ${r.status}`); return r.json(); }),
+    ]);
+
+    state.index = index;
+    state.dtModel = dtModel;
+    state.dtDemo = dtDemo;
+    state.treeMeta = buildTreeMeta(dtDemo.trees[0]);
+    $('modeFullBtn').textContent = `Full tree (${dtDemo.trees[0].f.length} nodes)`;
+    $('treeMetaTag').textContent = `Depth ${dtModel.hyperparameters.max_depth} (${dtDemo.trees[0].f.length} nodes)`;
+    $('perfMetaTag').textContent = `${dtModel.test.races} held-out races`;
+
+    const testRaces = [];
+    for (const s of index.seasons) {
+      if (s.year >= 2023) {
+        for (const r of s.races) testRaces.push({ ...r, year: s.year });
+      }
+    }
+    testRaces.sort((a, b) => (b.year - a.year) || (b.round - a.round));
+    state.testRaces = testRaces;
+
+    const defaultRace = testRaces.find((r) => r.year === 2025 && /Abu Dhabi/i.test(r.name)) || testRaces[0];
+    state.raceId = defaultRace.id;
+    state.lap = Math.min(30, defaultRace.laps);
+    state.driverId = 830;
+
+    populateRaceSelect();
+    await selectRace(state.raceId, state.lap, state.driverId);
+
+    $('boot').hidden = true;
+    $('dtApp').hidden = false;
+    $('footer').hidden = false;
+
+    renderModelPerformance();
+
+    $('raceSel').addEventListener('change', (e) => {
+      const rid = Number(e.target.value);
+      const rInfo = state.testRaces.find((r) => r.id === rid);
+      const nextLap = rInfo ? Math.min(30, rInfo.laps) : 1;
+      state.selectedNid = null;
+      selectRace(rid, nextLap, state.driverId, false).catch(bootError);
+    });
+    $('lapSel').addEventListener('change', (e) => {
+      state.lap = Number(e.target.value);
+      state.selectedNid = null;
+      populateDriversForLap(true);
+      renderAll();
+    });
+    $('driverSel').addEventListener('change', (e) => {
+      state.driverId = Number(e.target.value);
+      state.driverNotice = '';
+      state.selectedNid = null;
+      renderAll();
+    });
+    $('modePathBtn').addEventListener('click', () => setTreeMode('path'));
+    $('modeFullBtn').addEventListener('click', () => setTreeMode('full'));
+    $('themeBtn').addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
+
+    window.PITWALL_DT = {
+      state: () => ({
+        raceId: state.raceId,
+        lap: state.lap,
+        driverId: state.driverId,
+        treeCount: state.dtDemo ? state.dtDemo.trees.length : 0,
+        nodeCount: state.dtDemo && state.dtDemo.trees[0] ? state.dtDemo.trees[0].f.length : 0,
+        treeMode: state.treeMode,
+        selectedNid: state.selectedNid,
+        testRaces: state.testRaces.length,
+        leafProb: state.lastTrace ? state.lastTrace.prob : null,
+        predClass: state.lastTrace ? (state.lastTrace.prob > 0.5 ? 'WIN' : 'NOT WIN') : null,
+        stepsCount: state.lastTrace ? state.lastTrace.steps.length : 0,
+      }),
+      selectRace: (rid, lap = 30, did = null) => selectRace(Number(rid), Number(lap), did == null ? null : Number(did), true),
+      setTreeMode,
+      selectNode,
+    };
+  } catch (err) {
+    bootError(err);
+  }
+}
+
+function populateRaceSelect() {
+  $('raceSel').innerHTML = state.testRaces.map((r) =>
+    `<option value="${r.id}">${r.year} ${esc(r.name.replace(/ Grand Prix$/, ' GP'))} (R${r.round})</option>`
+  ).join('');
+  $('raceSel').value = String(state.raceId);
+}
+
+async function selectRace(raceId, targetLap = 30, preferredDriverId = null, explicitDriver = true) {
+  const rMeta = state.testRaces.find((r) => r.id === raceId) || state.testRaces[0];
+  state.raceId = rMeta.id;
+  state.selectedNid = null;
+  state.driverNotice = '';
+  $('raceSel').value = String(rMeta.id);
+  const season = await loadSeason(rMeta.year);
+  state.seasonData = season;
+  const race = season.races.find((r) => r.id === rMeta.id);
+  state.sim = computeSim(race, season);
+
+  const lapOpts = [];
+  for (let l = 1; l <= state.sim.total; l++) {
+    lapOpts.push(`<option value="${l}">Lap ${l} of ${state.sim.total}</option>`);
+  }
+  $('lapSel').innerHTML = lapOpts.join('');
+  state.lap = clamp(targetLap || Math.min(30, state.sim.total), 1, state.sim.total);
+  $('lapSel').value = String(state.lap);
+
+  if (preferredDriverId != null) state.driverId = preferredDriverId;
+  populateDriversForLap(explicitDriver && preferredDriverId != null);
+  renderAll();
+}
+
+function populateDriversForLap(warnIfMissing = false) {
+  const running = driversAt(state.sim, state.lap);
+  if (!running.length) {
+    $('driverSel').innerHTML = '<option value="">No running cars</option>';
+    state.driverNotice = `No telemetry rows exist at Lap ${state.lap}. Choose an earlier active lap.`;
+    return;
+  }
+  if (!running.some((d) => d.id === state.driverId)) {
+    const prevDriver = state.sim.drivers.find((d) => d.id === state.driverId);
+    state.driverId = running[0].id;
+    state.driverNotice = (warnIfMissing && prevDriver)
+      ? `${prevDriver.meta.code} stopped at Lap ${prevDriver.lastLap} and has no Lap ${state.lap} telemetry. Showing leader ${running[0].meta.code} instead.`
+      : '';
+  } else {
+    state.driverNotice = '';
+  }
+  $('driverSel').innerHTML = running.map((d) =>
+    `<option value="${d.id}">P${d.pos[state.lap - 1]} ${esc(d.meta.code)} — ${esc(d.meta.name)}</option>`
+  ).join('');
+  $('driverSel').value = String(state.driverId);
+}
+
+function renderUnavailable(rMeta) {
+  if (state.cardCtrl) { state.cardCtrl.destroy(); state.cardCtrl = null; }
+  state.lastRow = null;
+  state.lastTrace = null;
+  document.documentElement.style.setProperty('--driver-team', '#64748b');
+  $('railStep1Sub').textContent = `Lap ${state.lap}`;
+  $('snapTag').textContent = `Lap ${state.lap} of ${state.sim ? state.sim.total : '?'}`;
+  $('featTable').innerHTML = `<div class="dt-notice">${esc(rMeta.year)} ${esc(rMeta.name)} has no recorded running cars at Lap ${state.lap}. Select another lap to trace the tree.</div>`;
+  $('treeSub').textContent = `No driver snapshot available at Lap ${state.lap}`;
+  while ($('treeSvg').firstChild) $('treeSvg').removeChild($('treeSvg').firstChild);
+  $('nodeInspector').innerHTML = '<span>No node path computed because no running cars exist on this lap.</span>';
+  $('treePredCard').innerHTML = '<div class="lbl">Prediction unavailable</div><div class="tree-explain">Select a lap with active timing data to evaluate the tree.</div>';
+  $('pathHdr').textContent = 'Decision rule path';
+  $('pathList').innerHTML = '';
+  $('finalBody').innerHTML = `<div class="dt-notice">Requested snapshot (${esc(rMeta.year)} ${esc(rMeta.name)}, Lap ${state.lap}) is unavailable in source data.</div>`;
+  $('takeawayBar').innerHTML = `<span><b>Unavailable snapshot:</b> No running cars recorded at Lap ${state.lap} of ${rMeta.year} ${esc(rMeta.name)}.</span>`;
+}
+
+function renderAll() {
+  if (!state.sim || !state.dtDemo) return;
+  const rMeta = state.testRaces.find((r) => r.id === state.raceId);
+  const rows = computeFeaturesAtLap(state.sim, state.lap);
+  if (!rows.length) {
+    renderUnavailable(rMeta);
+    return;
+  }
+  const selected = rows.find((r) => r.driver.id === state.driverId) || rows[0];
+  state.driverId = selected.driver.id;
+
+  const teamHex = safeTeamColor(selected.driver.meta.color);
+  document.documentElement.style.setProperty('--driver-team', teamHex);
+
+  $('railStep1Sub').textContent = `Lap ${state.lap} (${selected.driver.meta.code})`;
+
+  const trace = evalTree(state.dtDemo.trees[0], selected.z);
+  const leafProb = trace.prob;
+  state.lastRow = selected;
+  state.lastTrace = trace;
+  if (state.selectedNid == null || state.selectedNid >= state.dtDemo.trees[0].f.length) {
+    state.selectedNid = trace.leafNode;
+  }
+
+  let sumAll = 0;
+  const allTraces = rows.map((row) => {
+    const tr = evalTree(state.dtDemo.trees[0], row.z);
+    sumAll += tr.prob;
+    return { row, prob: tr.prob };
+  });
+  const lapShare = sumAll > 0 ? leafProb / sumAll : 1 / allTraces.length;
+  const ranked = allTraces.slice().sort((a, b) => b.prob - a.prob);
+  const selRank = ranked.findIndex((e) => e.row.driver.id === selected.driver.id) + 1;
+  const lapLeaderPred = ranked[0];
+  const fieldCount = allTraces.length;
+
+  renderStep1Input(rMeta, selected);
+  renderStep2Tree(selected, trace);
+  renderStep3Result(rMeta, selected, trace, lapShare, selRank, fieldCount, lapLeaderPred);
+  renderTakeaway(rMeta, selected, trace, lapShare);
+}
+
+function renderStep1Input(rMeta, row) {
+  $('snapTag').textContent = `Lap ${state.lap} of ${row.totalLaps}`;
+  const features = [
+    {
+      name: '1. Log position',
+      desc: 'Compresses front-pack vs midfield rank via ln(position)',
+      val: row.f[0].toFixed(3),
+      raw: `P${row.pos}`,
+    },
+    {
+      name: '2. Position × remaining',
+      desc: 'Tracks track position weighted by remaining race fraction',
+      val: row.f[1].toFixed(3),
+      raw: `${row.lapsLeft} of ${row.totalLaps} left`,
+    },
+    {
+      name: '3. Gap to leader',
+      desc: 'Time behind P1 divided by √(laps remaining + 1)',
+      val: row.f[2].toFixed(3),
+      raw: row.gapS <= 0.005 ? 'Leader (0.00s)' : `+${row.gapS.toFixed(2)}s`,
+    },
+    {
+      name: '4. Pace vs leader',
+      desc: '5-clean-lap median delta scaled by remaining horizon',
+      val: (row.f[3] >= 0 ? '+' : '') + row.f[3].toFixed(3),
+      raw: `${row.paceDiffS >= 0 ? '+' : ''}${row.paceDiffS.toFixed(2)}s/lap`,
+    },
+    {
+      name: '5. Pit stops vs median',
+      desc: 'Stops completed minus running-field median (clipped ±2)',
+      val: (row.f[4] >= 0 ? '+' : '') + row.f[4].toFixed(2),
+      raw: `${row.stops} stop${row.stops === 1 ? '' : 's'} (med ${row.medStops})`,
+    },
+  ];
+
+  $('featTable').innerHTML = `
+    ${state.driverNotice ? `<div class="dt-notice">${esc(state.driverNotice)}</div>` : ''}
+    <div class="snap-summary">
+      <span class="snap-race" title="${esc(rMeta.name)}">${rMeta.year} ${esc(rMeta.name.replace(/ Grand Prix$/, ' GP'))}</span>
+      <span class="snap-lap">Lap ${state.lap}</span>
+      <span class="snap-pos">${esc(row.driver.meta.code)} P${row.pos}</span>
+    </div>
+    ${features.map((ft, idx) => `
+      <div class="feat-row" title="Standardized feature input z = ${row.z[idx].toFixed(3)}">
+        <div class="feat-name"><b>${esc(ft.name)}</b><span>${esc(ft.desc)}</span></div>
+        <div class="feat-val"><b>${esc(ft.val)}</b><span>${esc(ft.raw)}</span></div>
+      </div>
+    `).join('')}
+  `;
+}
+
+function renderNodeInspectorHtml(tree, nid, row, trace) {
+  const fIdx = tree.f[nid];
+  const depth = state.treeMeta ? state.treeMeta.depth[nid] : 0;
+  const depthTxt = depth === 0 ? 'Root' : `Depth ${depth}`;
+  const samples = tree.n[nid];
+  const pPct = (tree.p[nid] * 100).toFixed(1);
+  if (fIdx < 0) {
+    const cls = tree.p[nid] > 0.5 ? 'WIN' : 'NOT WIN';
+    return `<span><b>Leaf #${nid} (${depthTxt}):</b> Classifies <b>${cls}</b> at ${pPct}% training win share</span><span class="ni-meta">${samples.toLocaleString()} training rows</span>`;
+  }
+  const info = fmtThreshold(fIdx, tree.z[nid], row);
+  const pathStep = trace.steps.find((s) => s.nid === nid);
+  const branchNote = pathStep
+    ? ` — ${esc(row.driver.meta.code)} is ${esc(info.actual)} (${pathStep.goLeft ? 'Yes ≤' : 'No >'})`
+    : '';
+  return `<span><b>Node #${nid} (${depthTxt}):</b> ${esc(info.fullQ)}${branchNote}</span><span class="ni-meta">${pPct}% win | ${samples.toLocaleString()} rows</span>`;
+}
+
+function getTreeColors() {
+  const isLight = state.theme === 'light';
+  return isLight
+    ? {
+        nodeFill: '#111111', nodeStroke: '#111111', nodeText: '#FFFFFF',
+        sibFill: '#FFFFFF', sibStroke: '#EAEAEA', sibText: '#787774', sibEdge: '#B8B6B0',
+        yesEdge: '#346538', noEdge: '#9F2F2D', selStroke: '#111111',
+        winFill: '#EDF3EC', winStroke: '#346538', winText: '#346538',
+        notFill: '#FBF3DB', notStroke: '#D8C794', notText: '#956400',
+        dimNode: '#DFDDD6', dimEdge: '#E6E4DD',
+      }
+    : {
+        nodeFill: '#242422', nodeStroke: '#4A4944', nodeText: '#F0EFEA',
+        sibFill: '#181817', sibStroke: '#2E2E2B', sibText: '#8E8D89', sibEdge: '#4A4944',
+        yesEdge: '#72B977', noEdge: '#E07A78', selStroke: '#F0EFEA',
+        winFill: 'rgba(52,101,56,0.25)', winStroke: '#72B977', winText: '#A7DBA9',
+        notFill: 'rgba(149,100,0,0.22)', notStroke: '#B5892E', notText: '#E8CA7A',
+        dimNode: '#262624', dimEdge: '#222220',
+      };
+}
+
+function elbowPath(x1, y1, x2, y2) {
+  const midY = (y1 + y2) / 2;
+  return `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`;
+}
+
+function renderPathSvg(svg, tree, row, trace, col) {
+  const steps = trace.steps;
+  const isWinLeaf = trace.prob > 0.5;
+  const W = 560;
+  const levelH = steps.length <= 2 ? 64 : steps.length <= 4 ? 52 : 46;
+  const H = Math.max(156, (steps.length + 1) * levelH + 10);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const makeNodeGroup = (nid, cx, cy, w, h, rx, text, fill, stroke, textCol, fs, tooltip) => {
+    const isSel = state.selectedNid === nid;
+    const g = svgEl('g', { 'data-nid': String(nid) });
+    if (tooltip) g.appendChild(svgEl('title', {}, tooltip));
+    g.appendChild(svgEl('rect', {
+      x: cx - w / 2, y: cy, width: w, height: h, rx,
+      fill, stroke: isSel ? col.selStroke : stroke, 'stroke-width': isSel ? 2.4 : 1.2,
+    }));
+    g.appendChild(svgEl('text', {
+      x: cx, y: cy + h / 2 + (fs * 0.35),
+      'text-anchor': 'middle', fill: textCol, 'font-size': fs, 'font-weight': '600',
+    }, text));
+    g.addEventListener('click', () => selectNode(nid));
+    svg.appendChild(g);
+  };
+
+  if (steps.length === 0) {
+    makeNodeGroup(trace.leafNode, W / 2, H / 2 - 17, 210, 34, 14, `${isWinLeaf ? 'WIN' : 'NOT WIN'} (${(trace.prob * 100).toFixed(1)}%)`,
+      isWinLeaf ? col.winFill : col.notFill, isWinLeaf ? col.winStroke : col.notStroke, isWinLeaf ? col.winText : col.notText, 10,
+      `Root leaf #${trace.leafNode}: ${(trace.prob * 100).toFixed(1)}% win (${tree.n[trace.leafNode]} rows)`);
+    return;
+  }
+
+  let curX = W / 2;
+  const boxH = 24;
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    const lbl = fmtThreshold(st.feat, st.zThresh, row);
+    const y = 8 + i * levelH;
+    const nextY = 8 + (i + 1) * levelH;
+    const isLastStep = i === steps.length - 1;
+    const nextActiveW = isLastStep ? 156 : 168;
+    const sibW = 114;
+    const spread = Math.max(96, 134 - i * 8);
+
+    let activeX = st.goLeft ? curX - spread : curX + spread;
+    let sibX = st.goLeft ? curX + spread : curX - spread;
+    const minGap = nextActiveW / 2 + sibW / 2 + 12;
+
+    if (st.goLeft) {
+      activeX = clamp(activeX, nextActiveW / 2 + 6, W - sibW - minGap);
+      sibX = clamp(Math.max(sibX, activeX + minGap), nextActiveW / 2 + minGap, W - sibW / 2 - 6);
+    } else {
+      activeX = clamp(activeX, sibW + minGap, W - nextActiveW / 2 - 6);
+      sibX = clamp(Math.min(sibX, activeX - minGap), sibW / 2 + 6, W - nextActiveW / 2 - minGap);
+    }
+
+    // Orthogonal elbow branches for clear F1 telemetry schematic routing
+    svg.appendChild(svgEl('path', {
+      d: elbowPath(curX, y + boxH, sibX, nextY),
+      fill: 'none', stroke: col.sibEdge, 'stroke-width': 1, 'stroke-dasharray': '3 3',
+    }));
+    svg.appendChild(svgEl('path', {
+      class: 'edge-active',
+      d: elbowPath(curX, y + boxH, activeX, nextY),
+      fill: 'none', stroke: st.goLeft ? col.yesEdge : col.noEdge, 'stroke-width': 2.2,
+    }));
+
+    const midY = (y + boxH + nextY) / 2;
+    const actLblX = (curX + activeX) / 2;
+    const sibLblX = (curX + sibX) / 2;
+
+    svg.appendChild(svgEl('rect', {
+      x: actLblX - 13, y: midY - 7, width: 26, height: 14, rx: 4,
+      fill: state.theme === 'light' ? '#F7F6F3' : '#131312',
+      stroke: st.goLeft ? col.yesEdge : col.noEdge, 'stroke-width': 1,
+    }));
+    svg.appendChild(svgEl('text', {
+      x: actLblX, y: midY + 3,
+      fill: st.goLeft ? col.yesEdge : col.noEdge,
+      'font-size': 8.5, 'font-weight': '700', 'text-anchor': 'middle',
+    }, st.goLeft ? 'Yes' : 'No'));
+
+    svg.appendChild(svgEl('text', {
+      x: sibLblX, y: midY - 3,
+      fill: col.inkMuted || col.sibText, 'font-size': 8, 'text-anchor': 'middle',
+    }, st.goLeft ? 'No' : 'Yes'));
+
+    makeNodeGroup(
+      st.nid, curX, y, 168, boxH, 4, lbl.shortQ, col.nodeFill, col.nodeStroke, col.nodeText, 9.5,
+      `Node #${st.nid}: ${lbl.fullQ} (${(st.nodeProb * 100).toFixed(1)}% win, ${st.samples} rows)`
+    );
+
+    const sibNodeIdx = st.goLeft ? st.right : st.left;
+    const sibProb = tree.p[sibNodeIdx];
+    const sibIsLeaf = tree.f[sibNodeIdx] < 0;
+    const sibLabel = sibIsLeaf ? `${sibProb > 0.5 ? 'WIN' : 'NOT WIN'} ${(sibProb * 100).toFixed(0)}%` : `Subtree ${(sibProb * 100).toFixed(0)}%`;
+    makeNodeGroup(
+      sibNodeIdx, sibX, nextY, sibW, 22, sibIsLeaf ? 11 : 4, sibLabel, col.sibFill, col.sibStroke, col.sibText, 8.5,
+      `Branch node #${sibNodeIdx}: ${(sibProb * 100).toFixed(1)}% win (${tree.n[sibNodeIdx]} rows)`
+    );
+
+    curX = activeX;
+  }
+
+  const lastY = 8 + steps.length * levelH;
+  const leafTxt = `${isWinLeaf ? 'WIN' : 'NOT WIN'} (${(trace.prob * 100).toFixed(1)}%)`;
+  makeNodeGroup(
+    trace.leafNode, curX, lastY, 156, 28, 14, leafTxt,
+    isWinLeaf ? col.winFill : col.notFill,
+    isWinLeaf ? col.winStroke : col.notStroke,
+    isWinLeaf ? col.winText : col.notText,
+    10,
+    `Leaf #${trace.leafNode}: ${leafTxt} across ${trace.samples} training rows`
+  );
+}
+
+function renderFullTreeSvg(svg, tree, row, trace, col) {
+  const meta = state.treeMeta;
+  const W = 940;
+  const levelH = 44;
+  const H = (meta.maxDepth + 1) * levelH + 26;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const pathNids = new Set(trace.steps.map((s) => s.nid));
+  pathNids.add(trace.leafNode);
+  const pathStepMap = new Map(trace.steps.map((s) => [s.nid, s]));
+
+  const xOf = (nid) => 22 + (meta.xPos[nid] / Math.max(1, meta.leafCount - 1)) * (W - 44);
+  const yOf = (nid) => 18 + meta.depth[nid] * levelH;
+
+  for (let nid = 0; nid < tree.f.length; nid++) {
+    if (tree.f[nid] < 0) continue;
+    const x1 = xOf(nid), y1 = yOf(nid);
+    const l = tree.l[nid], r = tree.r[nid];
+    const step = pathStepMap.get(nid);
+
+    for (const child of [l, r]) {
+      const x2 = xOf(child), y2 = yOf(child);
+      const isLeft = child === l;
+      const isActiveEdge = !!step && ((isLeft && step.goLeft) || (!isLeft && !step.goLeft));
+      svg.appendChild(svgEl('path', {
+        d: elbowPath(x1, y1, x2, y2),
+        fill: 'none',
+        stroke: isActiveEdge ? (isLeft ? col.yesEdge : col.noEdge) : col.dimEdge,
+        'stroke-width': isActiveEdge ? 2.2 : 0.9,
+      }));
+      if (isActiveEdge) {
+        svg.appendChild(svgEl('text', {
+          x: (x1 + x2) / 2 + (x2 < x1 ? -10 : 10),
+          y: (y1 + y2) / 2 - 4,
+          fill: isLeft ? col.yesEdge : col.noEdge,
+          'font-size': 8.5, 'font-weight': '700', 'text-anchor': 'middle',
+        }, isLeft ? 'Yes' : 'No'));
+      }
+    }
+  }
+
+  const drawOrder = [];
+  for (let nid = 0; nid < tree.f.length; nid++) {
+    if (!pathNids.has(nid)) drawOrder.push(nid);
+  }
+  for (const nid of pathNids) drawOrder.push(nid);
+
+  for (const nid of drawOrder) {
+    const cx = xOf(nid), cy = yOf(nid);
+    const isLeaf = tree.f[nid] < 0;
+    const isPath = pathNids.has(nid);
+    const isSel = state.selectedNid === nid;
+    const p = tree.p[nid];
+    const isWin = p > 0.5;
+    const g = svgEl('g', { 'data-nid': String(nid) });
+
+    if (isLeaf) {
+      g.appendChild(svgEl('title', {}, `Leaf #${nid}: ${isWin ? 'WIN' : 'NOT WIN'} (${(p * 100).toFixed(1)}%, n=${tree.n[nid]})`));
+      if (nid === trace.leafNode) {
+        const pw = 104, ph = 20;
+        const px = clamp(cx, pw / 2 + 4, W - pw / 2 - 4);
+        g.appendChild(svgEl('rect', {
+          x: px - pw / 2, y: cy - ph / 2, width: pw, height: ph, rx: 10,
+          fill: isWin ? col.winFill : col.notFill,
+          stroke: isSel ? col.selStroke : (isWin ? col.winStroke : col.notStroke),
+          'stroke-width': isSel ? 2.4 : 1.5,
+        }));
+        g.appendChild(svgEl('text', {
+          x: px, y: cy + 3, 'text-anchor': 'middle',
+          fill: isWin ? col.winText : col.notText, 'font-size': 8.5, 'font-weight': '700',
+        }, `${isWin ? 'WIN' : 'NOT WIN'} ${(p * 100).toFixed(0)}%`));
+      } else {
+        g.appendChild(svgEl('circle', {
+          cx, cy, r: isSel ? 6 : 4.2,
+          fill: isWin ? col.winStroke : col.notStroke,
+          stroke: isSel ? col.selStroke : (state.theme === 'light' ? '#F7F6F3' : '#131312'),
+          'stroke-width': isSel ? 2 : 0.9,
+        }));
+      }
+    } else {
+      const ruleTxt = fmtNodeShortRule(tree.f[nid], tree.z[nid]);
+      const fullInfo = fmtThreshold(tree.f[nid], tree.z[nid], row);
+      g.appendChild(svgEl('title', {}, `Node #${nid}: ${fullInfo.fullQ} (win ${(p * 100).toFixed(1)}%, n=${tree.n[nid]})`));
+      if (isPath) {
+        const bw = 76, bh = 18;
+        const bx = clamp(cx, bw / 2 + 4, W - bw / 2 - 4);
+        g.appendChild(svgEl('rect', {
+          x: bx - bw / 2, y: cy - bh / 2, width: bw, height: bh, rx: 4,
+          fill: col.nodeFill, stroke: isSel ? col.selStroke : col.nodeStroke,
+          'stroke-width': isSel ? 2.2 : 1.2,
+        }));
+        g.appendChild(svgEl('text', {
+          x: bx, y: cy + 3, 'text-anchor': 'middle',
+          fill: col.nodeText, 'font-size': 8, 'font-weight': '600',
+        }, ruleTxt));
+      } else {
+        g.appendChild(svgEl('circle', {
+          cx, cy, r: isSel ? 6 : 4.2,
+          fill: col.dimNode, stroke: isSel ? col.selStroke : col.sibStroke,
+          'stroke-width': isSel ? 2 : 0.9,
+        }));
+      }
+    }
+    g.addEventListener('click', () => selectNode(nid));
+    svg.appendChild(g);
+  }
+}
+
+function renderStep2Tree(row, trace) {
+  const tree = state.dtDemo.trees[0];
+  if (!trace) trace = evalTree(tree, row.z);
+  $('treeTitle').textContent = `2. Standalone Decision Tree`;
+  $('treeSub').textContent = state.treeMode === 'full'
+    ? `All ${tree.f.length} trained nodes with ${row.driver.meta.code}'s Lap ${state.lap} path highlighted`
+    : `Complete root-to-leaf decision path for ${row.driver.meta.code} at Lap ${state.lap}`;
+
+  const svg = $('treeSvg');
+  svg.classList.toggle('full-mode', state.treeMode === 'full');
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  const col = getTreeColors();
+  if (state.treeMode === 'full') {
+    renderFullTreeSvg(svg, tree, row, trace, col);
+  } else {
+    renderPathSvg(svg, tree, row, trace, col);
+  }
+
+  const inspNid = (state.selectedNid != null && state.selectedNid < tree.f.length) ? state.selectedNid : trace.leafNode;
+  $('nodeInspector').innerHTML = renderNodeInspectorHtml(tree, inspNid, row, trace);
+
+  const steps = trace.steps;
+  const isWinLeaf = trace.prob > 0.5;
+  const verdictText = isWinLeaf ? 'WIN' : 'NOT WIN';
+  $('treePredCard').innerHTML = `
+    <div class="lbl">Leaf #${trace.leafNode} verdict</div>
+    <div class="tree-verdict">
+      <span class="tree-verdict-cls ${isWinLeaf ? 'win' : 'notwin'}">${verdictText}</span>
+      <span class="tree-prob-tag">${(trace.prob * 100).toFixed(1)}%</span>
+    </div>
+    <div class="tree-explain">
+      Following ${steps.length} rule split${steps.length === 1 ? '' : 's'} lands in leaf #${trace.leafNode}, where ${(trace.prob * 100).toFixed(1)}% of ${trace.samples.toLocaleString()} matching 2011–2022 training rows went on to win.
+    </div>
+  `;
+
+  $('pathHdr').textContent = `Decision rule path (${steps.length} split${steps.length === 1 ? '' : 's'})`;
+  $('pathList').innerHTML = steps.map((st, idx) => {
+    const info = fmtThreshold(st.feat, st.zThresh, row);
+    const activeCls = state.selectedNid === st.nid ? ' active' : '';
+    return `<div class="path-item${activeCls}" data-step-nid="${st.nid}" role="button" tabindex="0">
+      <span class="p-idx">${idx + 1}</span>
+      <div>
+        <div class="p-q">${esc(info.fullQ)}</div>
+        <div class="p-a">Input <strong>${esc(info.actual)}</strong> takes <span class="${st.goLeft ? 'yes' : 'no'}">${st.goLeft ? 'Yes (≤)' : 'No (>)'}</span></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  $('pathList').querySelectorAll('.path-item').forEach((el) => {
+    const pick = () => selectNode(el.dataset.stepNid);
+    el.addEventListener('click', pick);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+    });
+  });
+}
+
+function syncProfileCard(slot, meta, team, lap, pos, predClass, hasResult, isCorrect, probPct) {
+  if (!window.PitwallProfileCard) {
+    if (state.cardCtrl) { state.cardCtrl.destroy(); state.cardCtrl = null; }
+    slot.innerHTML = `<div class="portrait-frame"><span class="portrait-mono">${esc(meta.code)}</span></div>`;
+    return;
+  }
+  const teamHex = safeTeamColor(meta.color);
+  const avatarUrl = (meta.has_img && meta.driverRef)
+    ? `assets/drivers/${encodeURIComponent(meta.driverRef)}.png`
+    : '';
+  const statusText = hasResult
+    ? `${predClass} · ${isCorrect ? 'Correct' : 'Missed'}`
+    : `${predClass} (${probPct})`;
+  const statusColor = hasResult
+    ? (isCorrect ? '#1fa971' : '#e0483e')
+    : '#64748b';
+  const props = {
+    avatarUrl,
+    fallbackCode: meta.code || '---',
+    iconUrl: window.PitwallProfileCard.DEFAULT_ICON_PATTERN,
+    miniAvatarUrl: avatarUrl,
+    name: meta.name,
+    title: `${team} · P${pos} · Lap ${lap} (${probPct})`,
+    handle: meta.code,
+    status: statusText,
+    statusColor,
+    contactText: 'RF Lab',
+    showUserInfo: true,
+    onContactClick: () => { window.location.href = 'rflab.html'; },
+    theme: state.theme,
+    backdropColor: teamHex,
+    radius: 10,
+    holo: 0.78,
+    glare: 0.5,
+    enableTilt: true,
+    tiltStrength: 12,
+    parallax: 8,
+    intro: true,
+    width: 288,
+    className: 'profile-card--compact',
+  };
+  if (!state.cardCtrl || !slot.contains(state.cardCtrl.element)) {
+    state.cardCtrl = window.PitwallProfileCard.create(slot, props);
+  } else {
+    state.cardCtrl.update(props);
+  }
+}
+
+function renderStep3Result(rMeta, row, trace, lapShare, selRank, fieldCount, lapLeaderPred) {
+  const leafP = trace.prob;
+  const predClass = leafP > 0.5 ? 'WIN' : 'NOT WIN';
+  const actualWinDriver = state.sim.drivers.find((d) => d.result && d.result.pos === 1);
+  const hasResult = !!row.driver.result;
+  const actualClass = hasResult ? (row.driver.result.pos === 1 ? 'WIN' : 'NOT WIN') : null;
+  const isCorrect = hasResult ? (predClass === actualClass) : null;
+
+  const meta = row.driver.meta;
+  const finalEl = $('finalBody');
+  if (!finalEl.querySelector('#dtProfileSlot')) {
+    finalEl.innerHTML = `
+      <div class="final-kicker" id="dtFinalKicker"></div>
+      <div class="pc-slot" id="dtProfileSlot"></div>
+      <div class="outcome-strip">
+        <span class="class-pill" id="dtPredPill"></span>
+        <div class="prob-readout">
+          <div class="prob-big" id="dtProbBig"></div>
+          <div class="prob-sub" id="dtProbSub"></div>
+        </div>
+      </div>
+      <div class="verdict-row">
+        <div id="dtActualWrap"></div>
+        <span class="verdict-pill" id="dtVerdictPill"></span>
+      </div>
+      <div class="final-note" id="dtFinalNote"></div>
+    `;
+  }
+
+  $('dtFinalKicker').textContent = `${rMeta.year} ${rMeta.name.replace(/ Grand Prix$/, ' GP')} — Lap ${state.lap}`;
+  const predPill = $('dtPredPill');
+  predPill.className = `class-pill ${predClass === 'WIN' ? 'win' : 'notwin'}`;
+  predPill.textContent = `Predicted: ${predClass}`;
+  $('dtProbBig').textContent = `${(leafP * 100).toFixed(1)}%`;
+  $('dtProbSub').textContent = `${(lapShare * 100).toFixed(1)}% lap share (rank #${selRank} of ${fieldCount})`;
+  $('dtActualWrap').innerHTML = `Actual class: <strong>${hasResult ? actualClass : 'Unavailable (no result row)'}</strong>${actualWinDriver ? ` | Winner: <strong>${esc(actualWinDriver.meta.name)}</strong>` : ''}`;
+  const vPill = $('dtVerdictPill');
+  if (hasResult) {
+    vPill.className = `verdict-pill ${isCorrect ? 'hit' : 'miss'}`;
+    vPill.textContent = isCorrect ? 'Correct' : 'Incorrect';
+  } else {
+    vPill.className = 'verdict-pill neutral';
+    vPill.textContent = 'Result N/A';
+  }
+  $('dtFinalNote').innerHTML = `Unlike a 300-tree Random Forest vote, this single tree predicts WIN when its terminal leaf win share exceeds 50%. Across running cars on Lap ${state.lap}, the tree's highest-probability pick is <strong>${esc(lapLeaderPred.row.driver.meta.code)}</strong>.`;
+
+  syncProfileCard($('dtProfileSlot'), meta, row.driver.team, state.lap, row.pos, predClass, hasResult, isCorrect, `${(leafP * 100).toFixed(1)}%`);
+}
+
+function renderModelPerformance() {
+  const m = state.dtModel.metrics;
+  const bin = m.binary;
+  const hp = state.dtModel.hyperparameters;
+
+  const cards = [
+    {
+      label: 'Accuracy (binary)',
+      val: `${(bin.accuracy * 100).toFixed(1)}%`,
+      pct: bin.accuracy * 100,
+      desc: `Share of ${bin.totalRows.toLocaleString()} held-out car-laps classified rightly (per-lap top pick: ${(m.accuracy * 100).toFixed(1)}%).`,
+    },
+    {
+      label: 'Precision',
+      val: `${(bin.precision * 100).toFixed(1)}%`,
+      pct: bin.precision * 100,
+      desc: 'How often a WIN (>50%) leaf prediction actually won the race.',
+    },
+    {
+      label: 'Recall',
+      val: `${(bin.recall * 100).toFixed(1)}%`,
+      pct: bin.recall * 100,
+      desc: 'Fraction of eventual race-winner car-laps flagged WIN (>50%).',
+    },
+    {
+      label: 'F1 score',
+      val: `${(bin.f1 * 100).toFixed(1)}%`,
+      pct: bin.f1 * 100,
+      desc: 'Harmonic mean balancing Precision and Recall on test rows.',
+    },
+    {
+      label: 'Log loss',
+      val: m.logloss.toFixed(4),
+      pct: null,
+      desc: 'Group cross-entropy error on predicted win odds; lower is better.',
+    },
+    {
+      label: 'Brier score',
+      val: m.brier.toFixed(4),
+      pct: null,
+      desc: 'Mean squared probability error per race-lap; lower is better.',
+    },
+  ];
+
+  $('perfBody').innerHTML = `
+    <div class="perf-grid">
+      ${cards.map((c) => `
+        <div class="perf-item">
+          <div class="perf-top"><span>${esc(c.label)}</span><b>${esc(c.val)}</b></div>
+          ${c.pct != null ? `<div class="perf-bar"><div class="perf-fill" style="width:${c.pct.toFixed(1)}%"></div></div>` : ''}
+          <div class="perf-desc">${esc(c.desc)}</div>
+        </div>
+      `).join('')}
+    </div>
+    <div class="perf-scope">
+      <div>
+        Evaluated on <strong>${state.dtModel.test.years} held-out races</strong> (${state.dtModel.test.races} Grands Prix, ${state.dtModel.test.groups.toLocaleString()} lap groups, ${bin.totalRows.toLocaleString()} rows). Hyperparameters: <span class="hp-mono">max_depth=${hp.max_depth}, min_samples_leaf=${hp.min_samples_leaf}, random_state=${hp.random_state}</span>.
+      </div>
+      <a class="compare-link" href="rflab.html">
+        Compare in Random Forest Lab
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </a>
+    </div>
+  `;
+}
+
+function renderTakeaway(rMeta, row, trace, lapShare) {
+  $('takeawayBar').innerHTML = `
+    <span><b>Summary:</b> On Lap ${state.lap} of the ${rMeta.year} ${esc(rMeta.name)}, one standalone decision tree routes <b>${esc(row.driver.meta.name)}</b> through ${trace.steps.length} threshold checks into leaf #${trace.leafNode} (<b>${(trace.prob * 100).toFixed(1)}%</b> raw leaf probability, <b>${(lapShare * 100).toFixed(1)}%</b> normalized grid share).</span>
+  `;
+}
+
+boot();
+})();
+</script>
+</body>
+</html>

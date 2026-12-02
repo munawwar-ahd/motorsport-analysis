@@ -32,7 +32,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import joblib
 from scipy.optimize import minimize
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "data"
@@ -156,6 +160,13 @@ WEAR_MAX_NEUTRAL_FRAC = 0.20
 
 LAMBDA = 1e-3
 RANDOM_SEED = 20261116
+RF_N_ESTIMATORS = 300
+RF_MAX_DEPTH = 10
+RF_MIN_SAMPLES_LEAF = 3
+RF_JOBLIB_PATH = OUT / "rf_model.joblib"
+DT_MAX_DEPTH = 6
+DT_MIN_SAMPLES_LEAF = 10
+DT_JOBLIB_PATH = OUT / "dt_model.joblib"
 
 
 def read_csv(name: str) -> pd.DataFrame:
@@ -1094,6 +1105,43 @@ def fit_conditional_logit(X: np.ndarray, groups: np.ndarray, y: np.ndarray, lam:
     return res
 
 
+def fit_random_forest(
+    X: np.ndarray,
+    y: np.ndarray,
+    groups: np.ndarray,
+    seed: int = RANDOM_SEED,
+) -> RandomForestClassifier:
+    groups, X, y = sort_groups(groups, X, y)
+    starts = group_starts(groups)
+    if not np.all(np.add.reduceat(y, starts) == 1):
+        raise ValueError("expected one winner per group")
+    if RF_JOBLIB_PATH.exists():
+        try:
+            cached = joblib.load(RF_JOBLIB_PATH)
+            if (
+                isinstance(cached, RandomForestClassifier)
+                and cached.n_estimators == RF_N_ESTIMATORS
+                and cached.max_depth == RF_MAX_DEPTH
+                and cached.min_samples_leaf == RF_MIN_SAMPLES_LEAF
+                and cached.random_state == seed
+                and getattr(cached, "n_features_in_", None) == X.shape[1]
+            ):
+                print(f"loaded cached RandomForestClassifier from {RF_JOBLIB_PATH.name}")
+                return cached
+        except Exception as exc:
+            print(f"WARNING: could not load {RF_JOBLIB_PATH.name}: {exc}; refitting")
+    model = RandomForestClassifier(
+        n_estimators=RF_N_ESTIMATORS,
+        max_depth=RF_MAX_DEPTH,
+        min_samples_leaf=RF_MIN_SAMPLES_LEAF,
+        random_state=seed,
+    )
+    model.fit(X, y)
+    joblib.dump(model, RF_JOBLIB_PATH, compress=3)
+    print(f"saved RandomForestClassifier to {RF_JOBLIB_PATH.name}")
+    return model
+
+
 def evaluate(X: np.ndarray, groups: np.ndarray, y: np.ndarray, pos: np.ndarray, beta: np.ndarray):
     groups, X, y, pos = sort_groups(groups, X, y, pos)
     starts = group_starts(groups)
@@ -1126,6 +1174,112 @@ def evaluate(X: np.ndarray, groups: np.ndarray, y: np.ndarray, pos: np.ndarray, 
         "groups_sorted": groups,
         "y_sorted": y,
         "pos_sorted": pos,
+    }
+
+
+def fit_decision_tree(
+    X: np.ndarray,
+    y: np.ndarray,
+    seed: int = RANDOM_SEED,
+) -> DecisionTreeClassifier:
+    if DT_JOBLIB_PATH.exists():
+        try:
+            cached = joblib.load(DT_JOBLIB_PATH)
+            if (
+                isinstance(cached, DecisionTreeClassifier)
+                and cached.max_depth == DT_MAX_DEPTH
+                and cached.min_samples_leaf == DT_MIN_SAMPLES_LEAF
+                and cached.random_state == seed
+                and getattr(cached, "n_features_in_", None) == X.shape[1]
+            ):
+                print(f"loaded cached DecisionTreeClassifier from {DT_JOBLIB_PATH.name}")
+                return cached
+        except Exception as exc:
+            print(f"WARNING: could not load {DT_JOBLIB_PATH.name}: {exc}; refitting")
+    model = DecisionTreeClassifier(
+        max_depth=DT_MAX_DEPTH,
+        min_samples_leaf=DT_MIN_SAMPLES_LEAF,
+        random_state=seed,
+    )
+    model.fit(X, y)
+    joblib.dump(model, DT_JOBLIB_PATH, compress=3)
+    print(f"saved DecisionTreeClassifier to {DT_JOBLIB_PATH.name}")
+    return model
+
+
+def evaluate_decision_tree(model: DecisionTreeClassifier, X: np.ndarray, groups: np.ndarray, y: np.ndarray):
+    classes = np.flatnonzero(model.classes_ == 1)
+    if len(classes) != 1:
+        raise ValueError("decision tree must be fitted with winner label 1")
+    raw_p = model.predict_proba(X)[:, int(classes[0])]
+    groups, raw_p, y = sort_groups(groups, raw_p, y)
+    starts = group_starts(groups)
+    G = len(starts)
+    sizes = np.diff(np.r_[starts, len(groups)])
+    win_idx = np.flatnonzero(y == 1)
+    winner_counts = np.add.reduceat(y, starts)
+    if len(win_idx) != G or not np.all(winner_counts == 1):
+        raise ValueError(f"expected one winner per group: {len(win_idx)} winners, {G} groups")
+    group_totals = np.add.reduceat(raw_p, starts)
+    if not np.all(np.isfinite(raw_p)) or np.any(group_totals <= 0):
+        raise ValueError("decision tree produced invalid probability scores")
+    p = raw_p / np.repeat(group_totals, sizes)
+    logloss = -float(np.mean(np.log(np.clip(p[win_idx], 1e-300, None))))
+    brier = float(np.mean(np.add.reduceat((p - y) ** 2, starts)))
+    correct = 0
+    for g in range(G):
+        a = starts[g]
+        b = starts[g + 1] if g + 1 < G else len(p)
+        if int(np.argmax(p[a:b])) == int(win_idx[g] - a):
+            correct += 1
+    return {
+        "logloss": logloss,
+        "brier": brier,
+        "accuracy": correct / G,
+        "p": p,
+        "starts": starts,
+        "sizes": sizes,
+        "win_idx": win_idx,
+        "groups_sorted": groups,
+        "y_sorted": y,
+    }
+
+
+def evaluate_forest(model: RandomForestClassifier, X: np.ndarray, groups: np.ndarray, y: np.ndarray):
+    classes = np.flatnonzero(model.classes_ == 1)
+    if len(classes) != 1:
+        raise ValueError("random forest must be fitted with winner label 1")
+    raw_p = model.predict_proba(X)[:, int(classes[0])]
+    groups, raw_p, y = sort_groups(groups, raw_p, y)
+    starts = group_starts(groups)
+    G = len(starts)
+    sizes = np.diff(np.r_[starts, len(groups)])
+    win_idx = np.flatnonzero(y == 1)
+    winner_counts = np.add.reduceat(y, starts)
+    if len(win_idx) != G or not np.all(winner_counts == 1):
+        raise ValueError(f"expected one winner per group: {len(win_idx)} winners, {G} groups")
+    group_totals = np.add.reduceat(raw_p, starts)
+    if not np.all(np.isfinite(raw_p)) or np.any(group_totals <= 0):
+        raise ValueError("random forest produced invalid probability scores")
+    p = raw_p / np.repeat(group_totals, sizes)
+    logloss = -float(np.mean(np.log(np.clip(p[win_idx], 1e-300, None))))
+    brier = float(np.mean(np.add.reduceat((p - y) ** 2, starts)))
+    correct = 0
+    for g in range(G):
+        a = starts[g]
+        b = starts[g + 1] if g + 1 < G else len(p)
+        if int(np.argmax(p[a:b])) == int(win_idx[g] - a):
+            correct += 1
+    return {
+        "logloss": logloss,
+        "brier": brier,
+        "accuracy": correct / G,
+        "p": p,
+        "starts": starts,
+        "sizes": sizes,
+        "win_idx": win_idx,
+        "groups_sorted": groups,
+        "y_sorted": y,
     }
 
 
@@ -1305,6 +1459,10 @@ def main():
     res_pos = fit_conditional_logit(((train[["f1"]].to_numpy(float) - pos_mean) / pos_std), gtr, ytr)
 
     model_eval = evaluate(Xte, gte, yte, test.pos.to_numpy(int), beta)
+    rf_model = fit_random_forest(Xtr, ytr, gtr)
+    rf_eval = evaluate_forest(rf_model, Xte, gte, yte)
+    dt_model = fit_decision_tree(Xtr, ytr)
+    dt_eval = evaluate_decision_tree(dt_model, Xte, gte, yte)
     pos_eval = evaluate(
         ((test[["f1"]].to_numpy(float) - pos_mean) / pos_std), gte, yte, test.pos.to_numpy(int), res_pos.x
     )
@@ -1336,12 +1494,21 @@ def main():
     uniform_accuracy = float(np.mean(1.0 / sizes))
 
     calibration = calibration_bins(model_eval["p"], y_sorted, 10)
+    rf_calibration = calibration_bins(rf_eval["p"], rf_eval["y_sorted"], 10)
 
     print("\nHELD-OUT (2023-2026)")
     print(f"  model      logloss {model_eval['logloss']:.6f}  brier {model_eval['brier']:.6f}  acc {model_eval['accuracy']:.6f}")
+    print(f"  random forest logloss {rf_eval['logloss']:.6f}  brier {rf_eval['brier']:.6f}  acc {rf_eval['accuracy']:.6f}")
+    print(f"  decision tree logloss {dt_eval['logloss']:.6f}  brier {dt_eval['brier']:.6f}  acc {dt_eval['accuracy']:.6f}")
     print(f"  position   logloss {pos_eval['logloss']:.6f}  brier {pos_eval['brier']:.6f}  acc {pos_eval['accuracy']:.6f}")
     print(f"  leader     logloss {leader_logloss:.6f}  brier {leader_brier:.6f}  acc {leader_accuracy:.6f}")
     print(f"  uniform    logloss {uniform_logloss:.6f}  brier {uniform_brier:.6f}  acc(random) {uniform_accuracy:.6f}")
+    print(
+        "  RF vs logit logloss "
+        f"{rf_eval['logloss'] - model_eval['logloss']:+.6f}  brier "
+        f"{rf_eval['brier'] - model_eval['brier']:+.6f}  accuracy "
+        f"{rf_eval['accuracy'] - model_eval['accuracy']:+.6f}"
+    )
     if model_eval["logloss"] >= pos_eval["logloss"]:
         raise RuntimeError("model failed to beat the position-only baseline")
 
@@ -1558,8 +1725,346 @@ def main():
     with open(OUT / "model.json", "w", encoding="utf-8") as f:
         json.dump(model_json, f, ensure_ascii=False, indent=1, allow_nan=False)
 
+    pos_class_idx = int(np.flatnonzero(rf_model.classes_ == 1)[0])
+    rf_raw_probs_te = rf_model.predict_proba(Xte)[:, pos_class_idx]
+    rf_pred_bin = rf_model.predict(Xte)
+    rf_binary_metrics = {
+        "accuracy": rnd(float(accuracy_score(yte, rf_pred_bin)), 9),
+        "precision": rnd(float(precision_score(yte, rf_pred_bin, zero_division=0)), 9),
+        "recall": rnd(float(recall_score(yte, rf_pred_bin, zero_division=0)), 9),
+        "f1": rnd(float(f1_score(yte, rf_pred_bin, zero_division=0)), 9),
+        "positiveRate": rnd(float(yte.mean()), 9),
+        "predictedPositives": int(rf_pred_bin.sum()),
+        "actualPositives": int(yte.sum()),
+        "totalRows": int(len(yte)),
+    }
+
+    dt_pred_bin = dt_model.predict(Xte)
+    dt_binary_metrics = {
+        "accuracy": rnd(float(accuracy_score(yte, dt_pred_bin)), 9),
+        "precision": rnd(float(precision_score(yte, dt_pred_bin, zero_division=0)), 9),
+        "recall": rnd(float(recall_score(yte, dt_pred_bin, zero_division=0)), 9),
+        "f1": rnd(float(f1_score(yte, dt_pred_bin, zero_division=0)), 9),
+        "positiveRate": rnd(float(yte.mean()), 9),
+        "predictedPositives": int(dt_pred_bin.sum()),
+        "actualPositives": int(yte.sum()),
+        "totalRows": int(len(yte)),
+    }
+    rf_model_json = {
+        "algorithm": "random forest (sklearn RandomForestClassifier)",
+        "modelFile": RF_JOBLIB_PATH.name,
+        "features": model_json["features"],
+        "hyperparameters": {
+            "n_estimators": RF_N_ESTIMATORS,
+            "max_depth": RF_MAX_DEPTH,
+            "min_samples_leaf": RF_MIN_SAMPLES_LEAF,
+            "random_state": RANDOM_SEED,
+        },
+        "train": model_json["train"],
+        "test": model_json["test"],
+        "metrics": {
+            "logloss": rnd(rf_eval["logloss"], 9),
+            "brier": rnd(rf_eval["brier"], 9),
+            "accuracy": rnd(rf_eval["accuracy"], 9),
+            "binary": rf_binary_metrics,
+            "conditionalLogit": model_json["metrics"]["model"],
+            "deltaVsConditionalLogit": {
+                "logloss": rnd(rf_eval["logloss"] - model_eval["logloss"], 9),
+                "brier": rnd(rf_eval["brier"] - model_eval["brier"], 9),
+                "accuracy": rnd(rf_eval["accuracy"] - model_eval["accuracy"], 9),
+            },
+        },
+        "calibration": rf_calibration,
+    }
+    with open(OUT / "rf_model.json", "w", encoding="utf-8") as f:
+        json.dump(rf_model_json, f, ensure_ascii=False, indent=1, allow_nan=False)
+
+    dt_calibration = calibration_bins(dt_eval["p"], dt_eval["y_sorted"], 10)
+    dt_model_json = {
+        "algorithm": "decision tree (sklearn DecisionTreeClassifier)",
+        "modelFile": DT_JOBLIB_PATH.name,
+        "features": model_json["features"],
+        "hyperparameters": {
+            "max_depth": DT_MAX_DEPTH,
+            "min_samples_leaf": DT_MIN_SAMPLES_LEAF,
+            "random_state": RANDOM_SEED,
+        },
+        "train": model_json["train"],
+        "test": model_json["test"],
+        "metrics": {
+            "logloss": rnd(dt_eval["logloss"], 9),
+            "brier": rnd(dt_eval["brier"], 9),
+            "accuracy": rnd(dt_eval["accuracy"], 9),
+            "binary": dt_binary_metrics,
+            "conditionalLogit": model_json["metrics"]["model"],
+        },
+        "calibration": dt_calibration,
+    }
+    with open(OUT / "dt_model.json", "w", encoding="utf-8") as f:
+        json.dump(dt_model_json, f, ensure_ascii=False, indent=1, allow_nan=False)
+    # ---- RF race-level predictions (fixed-lap Lap 30 snapshot + retrospective) -
+    EVAL_LAP = 30
+    test_reset = test.reset_index(drop=True).copy()
+    test_reset["rf_raw_p"] = rf_raw_probs_te
+    lap_totals = test_reset.groupby(["rid", "lap"])["rf_raw_p"].transform("sum")
+    test_reset["rf_lap_p"] = np.where(lap_totals > 0, test_reset["rf_raw_p"] / lap_totals, 0.0)
+
+    race_lookup = {
+        race["id"]: race
+        for s_data in seasons.values()
+        for race in s_data["races"]
+    }
+    test_race_ids = sorted(int(r) for r in test_reset.rid.unique())
+    rf_predictions = []
+    fixed_correct = 0
+    fixed_total = 0
+    fixed_loglosses = []
+    fixed_briers = []
+    retro_correct = 0
+    retro_loglosses = []
+    retro_briers = []
+
+    for trid in test_race_ids:
+        race_df = test_reset[test_reset.rid == trid]
+        race_year = int(race_df.year.iloc[0])
+        race_info = race_lookup[trid]
+        race_winner_id = race_meta[trid]["winner"]
+        season_drv = seasons[race_year]["drivers"]
+        race_drv_by_id = {d["id"]: d for d in race_info["drivers"]}
+
+        # 1) Fixed-lap real-time snapshot at Lap 30 (or last available lap if shorter)
+        avail_laps = sorted(int(l) for l in race_df.lap.unique())
+        snap_lap = EVAL_LAP if EVAL_LAP in avail_laps else max(l for l in avail_laps if l <= EVAL_LAP) if any(l <= EVAL_LAP for l in avail_laps) else avail_laps[-1]
+        snap_df = race_df[race_df.lap == snap_lap]
+        snap_p_by_drv = {int(r.d): float(r.rf_lap_p) for r in snap_df.itertuples(index=False)}
+        snap_raw_by_drv = {int(r.d): float(r.rf_raw_p) for r in snap_df.itertuples(index=False)}
+
+        participant_ids = sorted(set(race_drv_by_id.keys()) | set(snap_p_by_drv.keys()))
+        snap_scores = np.asarray([float(snap_p_by_drv.get(did, 0.0)) for did in participant_ids], dtype=float)
+        snap_total = float(snap_scores.sum())
+        if snap_total > 0:
+            snap_norm = snap_scores / snap_total
+        else:
+            snap_norm = np.ones(len(participant_ids), dtype=float) / max(1, len(participant_ids))
+
+        driver_probs = []
+        for idx_d, did in enumerate(participant_ids):
+            dmeta = season_drv.get(str(did), {})
+            rdrv = race_drv_by_id.get(did, {})
+            res_info = rdrv.get("result") or {}
+            driver_probs.append({
+                "driverId": did,
+                "code": dmeta.get("code", "???"),
+                "name": dmeta.get("name", f"Driver {did}"),
+                "driverRef": dmeta.get("driverRef"),
+                "has_img": bool(dmeta.get("has_img", False)),
+                "team": rdrv.get("team", "Unknown"),
+                "color": dmeta.get("color", "#8A8A8A"),
+                "probability": float(snap_norm[idx_d]),
+                "rawProbability": rnd(snap_raw_by_drv.get(did, 0.0), 6),
+                "finalPos": res_info.get("pos"),
+                "isActualWinner": did == race_winner_id,
+            })
+
+        driver_probs.sort(key=lambda item: (-item["probability"], item["driverId"]))
+        for rank_idx, item in enumerate(driver_probs, 1):
+            item["rank"] = rank_idx
+            item["probability"] = rnd(item["probability"], 6)
+            item["isPredictedWinner"] = rank_idx == 1
+
+        pred_entry = driver_probs[0]
+        actual_entry = next((item for item in driver_probs if item["driverId"] == race_winner_id), None)
+        pred_prob_exact = float(snap_norm[participant_ids.index(pred_entry["driverId"])])
+        actual_prob_exact = (
+            float(snap_norm[participant_ids.index(race_winner_id)])
+            if race_winner_id in participant_ids
+            else 0.0
+        )
+
+        correct = pred_entry["driverId"] == race_winner_id
+        if correct:
+            fixed_correct += 1
+        fixed_total += 1
+        fixed_loglosses.append(-math.log(max(actual_prob_exact, 1e-300)))
+        fixed_briers.append(
+            float(sum((float(snap_norm[j]) - (1.0 if participant_ids[j] == race_winner_id else 0.0)) ** 2 for j in range(len(participant_ids))))
+        )
+
+        # 2) Retrospective all-lap average (explicitly labelled as hindsight summary)
+        lap_sums = race_df.groupby("d")["rf_lap_p"].sum().to_dict()
+        retro_scores = np.asarray([float(lap_sums.get(did, 0.0)) for did in participant_ids], dtype=float)
+        retro_norm = retro_scores / float(retro_scores.sum()) if retro_scores.sum() > 0 else snap_norm
+        retro_pred_id = participant_ids[int(np.argmax(retro_norm))]
+        if retro_pred_id == race_winner_id:
+            retro_correct += 1
+        retro_act_p = float(retro_norm[participant_ids.index(race_winner_id)]) if race_winner_id in participant_ids else 0.0
+        retro_loglosses.append(-math.log(max(retro_act_p, 1e-300)))
+        retro_briers.append(
+            float(sum((float(retro_norm[j]) - (1.0 if participant_ids[j] == race_winner_id else 0.0)) ** 2 for j in range(len(participant_ids))))
+        )
+
+        rf_predictions.append({
+            "raceId": trid,
+            "year": race_year,
+            "round": int(race_info["round"]),
+            "name": race_info["name"],
+            "date": race_info["date"],
+            "circuitId": int(race_info["circuitId"]),
+            "circuit": race_info["circuit"],
+            "country": race_info["country"],
+            "laps": int(race_info["laps"]),
+            "evaluationLap": snap_lap,
+            "predictedWinner": pred_entry["code"],
+            "predictedWinnerId": pred_entry["driverId"],
+            "predictedWinnerName": pred_entry["name"],
+            "predictedWinnerColor": pred_entry["color"],
+            "winProbability": rnd(pred_prob_exact, 6),
+            "actualWinner": actual_entry["code"] if actual_entry else "???",
+            "actualWinnerId": race_winner_id,
+            "actualWinnerName": actual_entry["name"] if actual_entry else "Unknown",
+            "actualWinnerColor": actual_entry["color"] if actual_entry else "#8A8A8A",
+            "actualWinnerProbability": rnd(actual_prob_exact, 6),
+            "correct": correct,
+            "drivers": driver_probs,
+        })
+
+    rf_predictions.sort(key=lambda item: (item["year"], item["round"]))
+    rf_predictions_json = {
+        "algorithm": "random forest (sklearn RandomForestClassifier)",
+        "evaluationMethod": f"Consistent fixed-lap snapshot at Lap {EVAL_LAP} (normalized across running cars on Lap {EVAL_LAP}; no hindsight from later laps).",
+        "evaluationLap": EVAL_LAP,
+        "trainYears": "2011-2022",
+        "testYears": "2023-2026",
+        "trainRaces": int(train.rid.nunique()),
+        "trainGroups": int(train.g.nunique()),
+        "trainRows": int(len(train)),
+        "testRaces": int(test.rid.nunique()),
+        "testGroups": int(test.g.nunique()),
+        "testRows": int(len(test)),
+        "nEstimators": RF_N_ESTIMATORS,
+        "maxDepth": RF_MAX_DEPTH,
+        "minSamplesLeaf": RF_MIN_SAMPLES_LEAF,
+        "features": len(feat),
+        "featureNames": model_json["features"],
+        "accuracy": rnd(fixed_correct / fixed_total, 9) if fixed_total > 0 else 0,
+        "correct": fixed_correct,
+        "total": fixed_total,
+        "fixedLapEvaluation": {
+            "lap": EVAL_LAP,
+            "accuracy": rnd(fixed_correct / fixed_total, 9) if fixed_total > 0 else 0,
+            "logloss": rnd(float(np.mean(fixed_loglosses)), 9) if fixed_loglosses else 0,
+            "brier": rnd(float(np.mean(fixed_briers)), 9) if fixed_briers else 0,
+            "correct": fixed_correct,
+            "total": fixed_total,
+            "note": f"Consistent fixed-lap snapshot at Lap {EVAL_LAP} (no hindsight from later laps).",
+        },
+        "retrospectiveSummary": {
+            "accuracy": rnd(retro_correct / fixed_total, 9) if fixed_total > 0 else 0,
+            "logloss": rnd(float(np.mean(retro_loglosses)), 9) if retro_loglosses else 0,
+            "brier": rnd(float(np.mean(retro_briers)), 9) if retro_briers else 0,
+            "correct": retro_correct,
+            "total": fixed_total,
+            "note": "Retrospective all-lap average across all race laps (includes late-race laps; not a real-time prediction).",
+        },
+        "metrics": rf_model_json["metrics"],
+        "calibration": rf_calibration,
+        "predictions": rf_predictions,
+    }
+    with open(OUT / "rf_predictions.json", "w", encoding="utf-8") as f:
+        json.dump(rf_predictions_json, f, ensure_ascii=False, indent=1, allow_nan=False)
+    print(f"RF fixed-lap (Lap {EVAL_LAP}) race predictions: {fixed_correct}/{fixed_total} correct ({fixed_correct / fixed_total * 100:.1f}%)")
+    print(f"RF retrospective all-lap summary: {retro_correct}/{fixed_total} ({retro_correct / fixed_total * 100:.1f}%)")
+
+    # ---- RF Explorer: export ALL 300 real trained decision trees ------------
+    all_trees = []
+    for t_idx, est in enumerate(rf_model.estimators_):
+        t_obj = est.tree_
+        f_arr = []
+        l_arr = []
+        r_arr = []
+        z_arr = []
+        p_arr = []
+        n_arr = []
+        for nid in range(t_obj.node_count):
+            f_idx = int(t_obj.feature[nid])
+            val = t_obj.value[nid][0]
+            v_sum = float(val.sum())
+            p_leaf = float(val[pos_class_idx] / v_sum) if v_sum > 0 else 0.0
+            if f_idx >= 0:
+                f_arr.append(f_idx)
+                l_arr.append(int(t_obj.children_left[nid]))
+                r_arr.append(int(t_obj.children_right[nid]))
+                z_arr.append(rnd(float(t_obj.threshold[nid]), 6))
+            else:
+                f_arr.append(-1)
+                l_arr.append(-1)
+                r_arr.append(-1)
+                z_arr.append(0)
+            p_arr.append(rnd(p_leaf, 4))
+            n_arr.append(int(t_obj.n_node_samples[nid]))
+        all_trees.append({
+            "f": f_arr,
+            "l": l_arr,
+            "r": r_arr,
+            "z": z_arr,
+            "p": p_arr,
+            "n": n_arr,
+        })
+
+    rf_demo_json = {
+        "nEstimators": RF_N_ESTIMATORS,
+        "features": model_json["features"],
+        "scaler": model_json["scaler"],
+        "trees": all_trees,
+    }
+    with open(OUT / "rf_demo.json", "w", encoding="utf-8") as f:
+        json.dump(rf_demo_json, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    print(f"RF explorer trees exported: {len(all_trees)} real trees ({sum(len(t['f']) for t in all_trees)} total nodes)")
+
+    # ---- DT explorer: export the single standalone Decision Tree ------------
+    dt_pos_class_idx = int(np.flatnonzero(dt_model.classes_ == 1)[0])
+    dt_tree = dt_model.tree_
+    dt_f = []
+    dt_l = []
+    dt_r = []
+    dt_z = []
+    dt_p = []
+    dt_n = []
+    for nid in range(dt_tree.node_count):
+        f_idx = int(dt_tree.feature[nid])
+        val = dt_tree.value[nid][0]
+        v_sum = float(val.sum())
+        p_leaf = float(val[dt_pos_class_idx] / v_sum) if v_sum > 0 else 0.0
+        if f_idx >= 0:
+            dt_f.append(f_idx)
+            dt_l.append(int(dt_tree.children_left[nid]))
+            dt_r.append(int(dt_tree.children_right[nid]))
+            dt_z.append(rnd(float(dt_tree.threshold[nid]), 6))
+        else:
+            dt_f.append(-1)
+            dt_l.append(-1)
+            dt_r.append(-1)
+            dt_z.append(0)
+        dt_p.append(rnd(p_leaf, 4))
+        dt_n.append(int(dt_tree.n_node_samples[nid]))
+    dt_demo_json = {
+        "nEstimators": 1,
+        "features": model_json["features"],
+        "scaler": model_json["scaler"],
+        "trees": [{
+            "f": dt_f,
+            "l": dt_l,
+            "r": dt_r,
+            "z": dt_z,
+            "p": dt_p,
+            "n": dt_n,
+        }],
+    }
+    with open(OUT / "dt_demo.json", "w", encoding="utf-8") as f:
+        json.dump(dt_demo_json, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    print(f"DT explorer tree exported: 1 tree ({len(dt_f)} nodes)")
     total = sum(p.stat().st_size for p in OUT.glob("*.json"))
-    print(f"\nwrote index.json and model.json; data folder {total / 1024 / 1024:.2f} MB")
+    print(f"\nwrote index.json, model.json, rf_model.json, dt_model.json, rf_predictions.json, rf_demo.json and dt_demo.json; data folder {total / 1024 / 1024:.2f} MB")
     print(f"done in {time.time() - t0:.1f}s")
 
 

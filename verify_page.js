@@ -114,7 +114,7 @@ function fail(message) {
     )], 'stroke');
     const stints = check([...document.querySelectorAll('#strategyChartWrap rect[data-team-color]')], 'fill');
     const bars = [...document.querySelectorAll('#probBars .prob-row[data-team-color] .prob-fill')].map((fill) => {
-      const hex = fill.parentElement.dataset.teamColor;
+      const hex = fill.closest('[data-team-color]').dataset.teamColor;
       return { hex, actual: getComputedStyle(fill).backgroundColor, expected: rgb(hex) };
     });
     const colors = [...new Set(tower.map((v) => v.hex))];
@@ -311,6 +311,341 @@ function fail(message) {
   if (mobileChamps.scrollWidth > mobileChamps.innerWidth || mobileChamps.bodyWidth > mobileChamps.innerWidth) fail('horizontal overflow on champions view at 400 px');
   await page.click('#viewReplayBtn');
 
+  // Bottom RF Lab navigation tab and RF Lab dashboard checks.
+  await page.setViewportSize({ width: 1560, height: 1000 });
+  await page.waitForTimeout(200);
+  const bottomNav = await page.evaluate(() => {
+    const nav = document.getElementById('bottomNav');
+    const link = document.getElementById('bottomRfLabBtn');
+    return {
+      visible: !!nav && !nav.hidden,
+      href: link ? link.getAttribute('href') : null,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  });
+  if (!bottomNav.visible || bottomNav.href !== 'rflab.html' || bottomNav.scrollWidth > bottomNav.innerWidth) {
+    fail('bottom RF LAB tab is missing or causes horizontal overflow: ' + JSON.stringify(bottomNav));
+  }
+
+  await page.click('#bottomRfLabBtn');
+  await page.waitForFunction(() => window.PITWALL_RF && window.PITWALL_RF.state().testRaces > 0, null, { timeout: 15000 });
+  await page.waitForTimeout(300);
+
+  const rfInitial = await page.evaluate(() => {
+    const featRows = document.querySelectorAll('#featTable .feat-row').length;
+    const stripBars = document.querySelectorAll('#treesStripSvg rect').length;
+    const perfItems = document.querySelectorAll('#perfBody .perf-item').length;
+    const treeTitle = document.querySelector('#treeTitle')?.textContent?.trim() || '';
+    const forestAvg = document.querySelector('#forestAvgBox .forest-avg-val')?.textContent?.trim() || '';
+    const finalDriver = document.querySelector('#finalBody .final-driver')?.textContent?.trim() || '';
+    const pc = document.querySelector('#step4Card .profile-card');
+    const pcPhoto = pc ? pc.querySelector('.profile-card__photo') : null;
+    const pcHandle = pc ? pc.querySelector('.profile-card__handle')?.textContent?.trim() || '' : '';
+    const pcContact = pc ? pc.querySelector('.profile-card__contact')?.textContent?.trim() || '' : '';
+    return {
+      url: location.pathname,
+      race: document.getElementById('raceSel')?.value,
+      lap: document.getElementById('lapSel')?.value,
+      driver: document.getElementById('driverSel')?.value,
+      featRows,
+      stripBars,
+      perfItems,
+      treeTitle,
+      forestAvg,
+      finalDriver,
+      pcCount: document.querySelectorAll('#step4Card .profile-card').length,
+      pcPhotoLoaded: !!(pcPhoto && !pcPhoto.hidden && pcPhoto.complete && pcPhoto.naturalWidth > 0),
+      pcHandle,
+      pcContact,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  });
+  if (
+    rfInitial.featRows !== 5 ||
+    rfInitial.stripBars !== 300 ||
+    rfInitial.perfItems !== 6 ||
+    !rfInitial.treeTitle.includes('#156') ||
+    rfInitial.pcCount !== 1 ||
+    !rfInitial.pcPhotoLoaded ||
+    !rfInitial.pcHandle.startsWith('@') ||
+    rfInitial.pcContact !== 'DT Lab'
+  ) {
+    fail('RF Explorer failed initial / ProfileCard checks: ' + JSON.stringify(rfInitial));
+  }
+  const rfBox = await page.locator('#step4Card .profile-card').boundingBox();
+  if (!rfBox) fail('RF Lab ProfileCard bounding box missing');
+  await page.mouse.move(rfBox.x + rfBox.width * 0.82, rfBox.y + rfBox.height * 0.25);
+  await page.waitForTimeout(180);
+  const rfTilt = await page.evaluate(() => {
+    const pc = document.querySelector('#step4Card .profile-card');
+    const cs = getComputedStyle(pc);
+    return {
+      active: parseFloat(cs.getPropertyValue('--pc-active')) || 0,
+      rotY: cs.getPropertyValue('--pc-rotate-y').trim(),
+    };
+  });
+  if (rfTilt.active <= 0.1 || rfTilt.rotY === '0deg' || rfTilt.rotY === '') {
+    fail('RF Lab ProfileCard pointer tilt did not activate: ' + JSON.stringify(rfTilt));
+  }
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(80);
+  if (rfInitial.scrollWidth > rfInitial.innerWidth) fail('RF Lab horizontal overflow at 1560 px');
+
+  // Test interactive Tree, Lap, Driver, and Race selectors.
+  await page.click('.tree-pill[data-tree="0"]');
+  await page.waitForTimeout(100);
+  const tree1Title = await page.evaluate(() => document.querySelector('#treeTitle')?.textContent?.trim() || '');
+  if (!tree1Title.includes('#1')) fail('Tree #1 quick button did not update Step 2: ' + tree1Title);
+
+  await page.selectOption('#treeSel', '299');
+  await page.waitForTimeout(100);
+  const tree300Title = await page.evaluate(() => document.querySelector('#treeTitle')?.textContent?.trim() || '');
+  if (!tree300Title.includes('#300')) fail('Tree #300 dropdown did not update Step 2: ' + tree300Title);
+
+  await page.selectOption('#lapSel', '10');
+  await page.waitForTimeout(120);
+  const lap10State = await page.evaluate(() => ({
+    lap: document.getElementById('lapSel')?.value,
+    railSub: document.getElementById('railStep1Sub')?.textContent?.trim() || '',
+    forestAvg: document.querySelector('#forestAvgBox .forest-avg-val')?.textContent?.trim() || '',
+  }));
+  if (lap10State.lap !== '10' || !lap10State.railSub.includes('Lap 10')) {
+    fail('Lap selector did not update snapshot: ' + JSON.stringify(lap10State));
+  }
+
+  const secondDriverVal = await page.evaluate(() => {
+    const sel = document.getElementById('driverSel');
+    return sel && sel.options.length > 1 ? sel.options[1].value : null;
+  });
+  if (secondDriverVal) {
+    await page.selectOption('#driverSel', secondDriverVal);
+    await page.waitForTimeout(120);
+    const afterDriver = await page.evaluate(() => ({
+      finalDriver: document.querySelector('#finalBody .final-driver')?.textContent?.trim() || '',
+      forestAvg: document.querySelector('#forestAvgBox .forest-avg-val')?.textContent?.trim() || '',
+    }));
+    if (afterDriver.finalDriver === rfInitial.finalDriver) {
+      fail('Driver selector did not update Step 4 Final Prediction: ' + JSON.stringify(afterDriver));
+    }
+  }
+
+  // Switch to another season/race (2024 British GP, rid 1132) and back to 2025 Abu Dhabi GP (rid 1168) for screenshot.
+  await page.selectOption('#raceSel', '1132');
+  await page.waitForFunction(() => window.PITWALL_RF.state().raceId === 1132, null, { timeout: 10000 });
+  await page.waitForTimeout(150);
+  const britishState = await page.evaluate(() => ({
+    raceId: window.PITWALL_RF.state().raceId,
+    finalText: document.querySelector('#finalBody')?.textContent || '',
+  }));
+  if (britishState.raceId !== 1132 || !britishState.finalText.includes('British GP')) {
+    fail('Race selector did not load 2024 British GP: ' + JSON.stringify(britishState));
+  }
+
+  await page.evaluate(() => window.PITWALL_RF.selectRace(1168, 30, 830));
+  await page.waitForFunction(() => window.PITWALL_RF.state().raceId === 1168 && window.PITWALL_RF.state().lap === 30, null, { timeout: 10000 });
+  await page.evaluate(() => window.PITWALL_RF.setTree(155));
+  await page.waitForTimeout(200);
+
+  if (process.env.PITWALL_RF_SCREENSHOT_DIR) {
+    await page.screenshot({ path: path.join(process.env.PITWALL_RF_SCREENSHOT_DIR, 'rflab-dark.png'), fullPage: true });
+    await page.click('#themeBtn');
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(process.env.PITWALL_RF_SCREENSHOT_DIR, 'rflab-light.png'), fullPage: true });
+    await page.click('#themeBtn');
+    await page.waitForTimeout(150);
+  }
+
+  // Mobile overflow check on RF Lab.
+  await page.setViewportSize({ width: 400, height: 900 });
+  await page.waitForTimeout(300);
+  const rfMobile = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    bodyWidth: document.body.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  if (rfMobile.scrollWidth > rfMobile.innerWidth || rfMobile.bodyWidth > rfMobile.innerWidth) {
+    fail('RF Lab horizontal overflow at 400 px: ' + JSON.stringify(rfMobile));
+  }
+  if (process.env.PITWALL_RF_SCREENSHOT_DIR) {
+    await page.screenshot({ path: path.join(process.env.PITWALL_RF_SCREENSHOT_DIR, 'rflab-400.png'), fullPage: true });
+  }
+
+  // Navigate to DT Lab via bottom nav or top nav link and verify standalone Decision Tree Lab.
+  await page.setViewportSize({ width: 1560, height: 1000 });
+  await page.waitForTimeout(150);
+  await page.click('.viewbar a[href="dtlab.html"]');
+  await page.waitForFunction(() => window.PITWALL_DT && window.PITWALL_DT.state().testRaces > 0, null, { timeout: 15000 });
+  await page.waitForTimeout(300);
+
+  const dtInitial = await page.evaluate(() => {
+    const featRows = document.querySelectorAll('#featTable .feat-row').length;
+    const perfItems = document.querySelectorAll('#perfBody .perf-item').length;
+    const pathItems = document.querySelectorAll('#pathList .path-item').length;
+    const svgNodes = document.querySelectorAll('#treeSvg [data-nid]').length;
+    const treeTitle = document.querySelector('#treeTitle')?.textContent?.trim() || '';
+    const finalDriver = document.querySelector('#finalBody .final-driver')?.textContent?.trim() || '';
+    const finalText = document.querySelector('#finalBody')?.textContent || '';
+    const inspector = document.querySelector('#nodeInspector')?.textContent?.trim() || '';
+    const pc = document.querySelector('#step3Card .profile-card');
+    const pcPhoto = pc ? pc.querySelector('.profile-card__photo') : null;
+    const pcHandle = pc ? pc.querySelector('.profile-card__handle')?.textContent?.trim() || '' : '';
+    const pcContact = pc ? pc.querySelector('.profile-card__contact')?.textContent?.trim() || '' : '';
+    return {
+      url: location.pathname,
+      st: window.PITWALL_DT.state(),
+      featRows,
+      perfItems,
+      pathItems,
+      svgNodes,
+      treeTitle,
+      finalDriver,
+      hasPredicted: finalText.includes('Predicted:'),
+      hasActual: finalText.includes('Actual class:'),
+      teamColor: getComputedStyle(document.documentElement).getPropertyValue('--driver-team').trim(),
+      pcCount: document.querySelectorAll('#step3Card .profile-card').length,
+      pcPhotoLoaded: !!(pcPhoto && !pcPhoto.hidden && pcPhoto.complete && pcPhoto.naturalWidth > 0),
+      pcHandle,
+      pcContact,
+      inspector,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  });
+  if (
+    dtInitial.featRows !== 5 ||
+    dtInitial.perfItems !== 6 ||
+    dtInitial.st.treeCount !== 1 ||
+    dtInitial.st.nodeCount <= 0 ||
+    dtInitial.pathItems !== dtInitial.st.stepsCount ||
+    !dtInitial.treeTitle.includes('Standalone Decision Tree') ||
+    !dtInitial.hasPredicted ||
+    !dtInitial.hasActual ||
+    dtInitial.pcCount !== 1 ||
+    !dtInitial.pcPhotoLoaded ||
+    !dtInitial.pcHandle.startsWith('@') ||
+    dtInitial.pcContact !== 'RF Lab'
+  ) {
+    fail('DT Lab failed initial / ProfileCard verification: ' + JSON.stringify(dtInitial));
+  }
+  const dtBox = await page.locator('#step3Card .profile-card').boundingBox();
+  if (!dtBox) fail('DT Lab ProfileCard bounding box missing');
+  await page.mouse.move(dtBox.x + dtBox.width * 0.82, dtBox.y + dtBox.height * 0.25);
+  await page.waitForTimeout(180);
+  const dtTilt = await page.evaluate(() => {
+    const pc = document.querySelector('#step3Card .profile-card');
+    const cs = getComputedStyle(pc);
+    return {
+      active: parseFloat(cs.getPropertyValue('--pc-active')) || 0,
+      rotY: cs.getPropertyValue('--pc-rotate-y').trim(),
+    };
+  });
+  if (dtTilt.active <= 0.1 || dtTilt.rotY === '0deg' || dtTilt.rotY === '') {
+    fail('DT Lab ProfileCard pointer tilt did not activate: ' + JSON.stringify(dtTilt));
+  }
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(80);
+  if (dtInitial.scrollWidth > dtInitial.innerWidth) fail('DT Lab horizontal overflow at 1560 px');
+
+  // Toggle between Full Tree (all nodes) and Active Path, plus interactive node inspection.
+  await page.click('#modeFullBtn');
+  await page.waitForTimeout(150);
+  const dtFullNodes = await page.evaluate(() => document.querySelectorAll('#treeSvg [data-nid]').length);
+  if (dtFullNodes !== dtInitial.st.nodeCount) {
+    fail(`Full Tree mode expected ${dtInitial.st.nodeCount} nodes, rendered ${dtFullNodes}`);
+  }
+  if (process.env.PITWALL_RF_SCREENSHOT_DIR) {
+    await page.screenshot({ path: path.join(process.env.PITWALL_RF_SCREENSHOT_DIR, 'dtlab-fulltree.png'), fullPage: true });
+  }
+  await page.click('.path-item');
+  await page.waitForTimeout(80);
+  const dtInspRoot = await page.evaluate(() => document.querySelector('#nodeInspector')?.textContent || '');
+  if (!dtInspRoot.includes('Root')) {
+    fail('Clicking first path split did not update node inspector to Root: ' + dtInspRoot);
+  }
+  await page.click('#modePathBtn');
+  await page.waitForTimeout(120);
+
+  // Test interactive Lap, Driver, and Race selectors on DT Lab.
+  await page.selectOption('#lapSel', '10');
+  await page.waitForTimeout(120);
+  const dtLap10 = await page.evaluate(() => ({
+    lap: document.getElementById('lapSel')?.value,
+    railSub: document.getElementById('railStep1Sub')?.textContent?.trim() || '',
+    prob: window.PITWALL_DT.state().leafProb,
+  }));
+  if (dtLap10.lap !== '10' || !dtLap10.railSub.includes('Lap 10')) {
+    fail('DT Lab lap selector did not update snapshot: ' + JSON.stringify(dtLap10));
+  }
+
+  const dtOtherDriver = await page.evaluate(() => {
+    const sel = document.getElementById('driverSel');
+    if (!sel) return null;
+    const alt = [...sel.options].find((o) => o.value !== sel.value);
+    return alt ? alt.value : null;
+  });
+  if (dtOtherDriver) {
+    const beforeDriver = await page.evaluate(() => document.querySelector('#finalBody .final-driver')?.textContent?.trim() || '');
+    await page.selectOption('#driverSel', dtOtherDriver);
+    await page.waitForTimeout(120);
+    const dtAfterDriver = await page.evaluate(() => document.querySelector('#finalBody .final-driver')?.textContent?.trim() || '');
+    if (dtAfterDriver === beforeDriver) {
+      fail('DT Lab driver selector did not update Step 3 Prediction Result');
+    }
+  }
+
+  await page.selectOption('#raceSel', '1132');
+  await page.waitForFunction(() => window.PITWALL_DT.state().raceId === 1132, null, { timeout: 10000 });
+  await page.waitForTimeout(150);
+  const dtBritish = await page.evaluate(() => ({
+    raceId: window.PITWALL_DT.state().raceId,
+    finalText: document.querySelector('#finalBody')?.textContent || '',
+  }));
+  if (dtBritish.raceId !== 1132 || !dtBritish.finalText.includes('British GP')) {
+    fail('DT Lab race selector did not load 2024 British GP: ' + JSON.stringify(dtBritish));
+  }
+
+  await page.evaluate(() => window.PITWALL_DT.selectRace(1168, 30, 830));
+  await page.waitForFunction(() => window.PITWALL_DT.state().raceId === 1168 && window.PITWALL_DT.state().lap === 30, null, { timeout: 10000 });
+  await page.waitForTimeout(200);
+
+  if (process.env.PITWALL_RF_SCREENSHOT_DIR) {
+    await page.screenshot({ path: path.join(process.env.PITWALL_RF_SCREENSHOT_DIR, 'dtlab-dark.png'), fullPage: true });
+    await page.click('#themeBtn');
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(process.env.PITWALL_RF_SCREENSHOT_DIR, 'dtlab-light.png'), fullPage: true });
+    await page.click('#themeBtn');
+    await page.waitForTimeout(150);
+  }
+
+  // Mobile overflow check on DT Lab.
+  await page.setViewportSize({ width: 400, height: 900 });
+  await page.waitForTimeout(300);
+  const dtMobile = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    bodyWidth: document.body.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  if (dtMobile.scrollWidth > dtMobile.innerWidth || dtMobile.bodyWidth > dtMobile.innerWidth) {
+    fail('DT Lab horizontal overflow at 400 px: ' + JSON.stringify(dtMobile));
+  }
+  if (process.env.PITWALL_RF_SCREENSHOT_DIR) {
+    await page.screenshot({ path: path.join(process.env.PITWALL_RF_SCREENSHOT_DIR, 'dtlab-400.png'), fullPage: true });
+  }
+
+  // Navigate back to Replay Console and verify bottom DT Lab tab on index.html.
+  await page.setViewportSize({ width: 1560, height: 1000 });
+  await page.click('.viewbar a[href="index.html"]');
+  await page.waitForFunction(() => window.PITWALL && window.PITWALL.view() === 'replay', null, { timeout: 15000 });
+  const dtBottomNav = await page.evaluate(() => {
+    const link = document.getElementById('bottomDtLabBtn');
+    return { exists: !!link, href: link ? link.getAttribute('href') : null, text: link ? link.textContent.trim() : '' };
+  });
+  if (!dtBottomNav.exists || dtBottomNav.href !== 'dtlab.html') {
+    fail('Bottom DT LAB tab missing on index.html: ' + JSON.stringify(dtBottomNav));
+  }
+
   if (external.length) fail('external runtime requests: ' + [...new Set(external)].join(', '));
   if (errors.length) {
     console.error(errors.join('\n'));
@@ -336,6 +671,8 @@ function fail(message) {
   console.log('After focus/play:', JSON.stringify(played));
   console.log('No-result:', JSON.stringify(noResult));
   console.log('Mobile:', JSON.stringify(mobile));
+  console.log('RF Lab:', JSON.stringify({ rfInitial, lap10State, britishState, rfMobile }));
+  console.log('DT Lab:', JSON.stringify({ dtInitial, dtFullNodes, dtLap10, dtBritish, dtMobile, dtBottomNav }));
   console.log('Console errors: 0');
   console.log(process.exitCode ? 'FAILED' : 'PASS');
   await browser.close();

@@ -1,0 +1,100 @@
+{
+ "algorithm": "decision tree (sklearn DecisionTreeClassifier)",
+ "modelFile": "dt_model.joblib",
+ "features": [
+  "ln(position)",
+  "ln(position) * laps_left/total",
+  "min(gap_to_leader,300)/sqrt(laps_left+1)",
+  "clip(pace_vs_leader,-3,5) * sqrt(laps_left+1)/10",
+  "clip(stops_made - field_median, -2, 2)"
+ ],
+ "hyperparameters": {
+  "max_depth": 6,
+  "min_samples_leaf": 10,
+  "random_state": 20261116
+ },
+ "train": {
+  "years": "2011-2022",
+  "races": 239,
+  "groups": 14358,
+  "rows": 269294
+ },
+ "test": {
+  "years": "2023-2026",
+  "races": 91,
+  "groups": 5484,
+  "rows": 102141
+ },
+ "metrics": {
+  "logloss": 1.017289745,
+  "brier": 0.353612144,
+  "accuracy": 0.765499635,
+  "binary": {
+   "accuracy": 0.974662476,
+   "precision": 0.760244428,
+   "recall": 0.771334792,
+   "f1": 0.765749457,
+   "positiveRate": 0.053690487,
+   "predictedPositives": 5564,
+   "actualPositives": 5484,
+   "totalRows": 102141
+  },
+  "conditionalLogit": {
+   "logloss": 0.691856789,
+   "brier": 0.323722167,
+   "accuracy": 0.786105033
+  }
+ },
+ "calibration": [
+  {
+   "p": 0.006115,
+   "obs": 0.005497,
+   "n": 91867
+  },
+  {
+   "p": 0.126863,
+   "obs": 0.105842,
+   "n": 3458
+  },
+  {
+   "p": 0.243465,
+   "obs": 0.285455,
+   "n": 1100
+  },
+  {
+   "p": 0.332181,
+   "obs": 0.46798,
+   "n": 203
+  },
+  {
+   "p": 0.455796,
+   "obs": 0.466667,
+   "n": 240
+  },
+  {
+   "p": 0.55859,
+   "obs": 0.483245,
+   "n": 567
+  },
+  {
+   "p": 0.651628,
+   "obs": 0.618522,
+   "n": 1177
+  },
+  {
+   "p": 0.759927,
+   "obs": 0.760518,
+   "n": 1236
+  },
+  {
+   "p": 0.828507,
+   "obs": 0.917139,
+   "n": 1412
+  },
+  {
+   "p": 0.960433,
+   "obs": 0.970488,
+   "n": 881
+  }
+ ]
+}
